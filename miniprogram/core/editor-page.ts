@@ -19,7 +19,7 @@ interface EditorData {
   latest: ReturnType<typeof myCard<MyWorkCard>>[]; checking: boolean; latestChecked: boolean;
 }
 interface EditorMethods {
-  id: number; loaded: boolean; prompted: boolean; generation: number; baseline: string;
+  id: number; loaded: boolean; prompted: boolean; generation: number; writeGeneration: number; baseline: string;
   source(): Source; enter(): Promise<void>; syncForm(form: WorkForm): void; markDirty(): void; reset(): void;
   input(event: InputEvent): void; tagInputChange(event: InputEvent): void; addTag(): boolean; removeTag(event: TapEvent): void;
   dateChange(event: InputEvent): void; pickImages(): void; pickVideo(): void; pick(kind: 'image' | 'video'): Promise<void>;
@@ -29,7 +29,7 @@ interface EditorMethods {
 export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Options<EditorData, EditorMethods> {
   return {
     data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', identity: 'checking' as IdentityState, field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false },
-    id: 0, loaded: false, prompted: false, generation: 0, baseline: '',
+    id: 0, loaded: false, prompted: false, generation: 0, writeGeneration: 0, baseline: '',
     onLoad(options) { this.id = editing ? workId(options.id) || 0 : 0; this.baseline = JSON.stringify(this.data.form); },
     onShow() {
       if (!editing) selectTab(this, 'publish');
@@ -42,7 +42,7 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
       void this.enter();
     },
     onHide() { if (!editing) setLeaveGuard(null); },
-    onUnload() { this.generation++; if (!editing) setLeaveGuard(null); },
+    onUnload() { this.generation++; this.writeGeneration++; if (!editing) setLeaveGuard(null); },
     source() { return editing && this.id ? { page: 'edit', id: this.id } : { page: 'publish' }; },
     async enter() {
       const generation = ++this.generation;
@@ -103,9 +103,14 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
       if (this.data.busy || !this.data.ready) return;
       if (trimText(this.data.tagInput) && !this.addTag()) return;
       const issue = validateWork(this.data.form); if (issue) { this.setData({ error: issue.message, field: issue.field }); return; }
+      // Submission is a write: re-showing the page may refresh reads, but must not drop
+      // the result or leave busy stuck. Only unloading the page invalidates it.
+      const writeGeneration = this.writeGeneration;
+      const isCurrent = () => writeGeneration === this.writeGeneration;
       this.setData({ busy: true, error: '', field: '', progress: '确认登录状态', uncertain: false });
       try {
         const identity = await confirmIdentity();
+        if (!isCurrent()) return;
         if (identity.state !== 'authenticated') {
           if (identity.state === 'offline') { this.setData({ progress: '失败', error: identityMessage('offline', identity.error) }); return; }
           this.setData({ progress: '失败', ready: false, identity: identity.state }); goLogin(this.source()); return;
@@ -115,42 +120,50 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
         if (files.length) {
           const keys: string[] = [];
           for (let index = 0; index < files.length; index++) {
+            if (!isCurrent()) return;
             this.setData({ progress: `上传媒体 ${index + 1}/${files.length}` });
             keys.push(await uploadMedia(files[index]));
+            if (!isCurrent()) return;
           }
           fields.media_keys = JSON.stringify(keys);
           this.setData({ progress: '生成封面' });
           const cover = await makeCover(files[0]);
+          if (!isCurrent()) return;
           if (cover) {
             this.setData({ progress: '上传封面' });
             // A missing thumbnail only falls back to the first saved image; it must not block publishing.
             let coverKey = '';
             try { coverKey = await uploadMedia(cover); } catch { coverKey = ''; }
+            if (!isCurrent()) return;
             if (coverKey) fields.cover_key = coverKey;
           }
         }
         const boundary = `CampusAlbum_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         this.setData({ progress: '提交中，请勿重复提交' });
         const multipart = await buildMultipart(fields, [], boundary);
+        if (!isCurrent()) return;
         this.setData({ progress: '上传中，请勿重复提交' });
         const work = await api<WorkDetail>(editing ? `/api/works/${this.id}` : '/api/works', { method: editing ? 'PUT' : 'POST', protected: true, source: this.source(), data: multipart.body, contentType: multipart.contentType, timeout: UPLOAD_TIMEOUT });
+        if (!isCurrent()) return;
         this.setData({ progress: '完成', dirty: false }); wx.disableAlertBeforeUnload();
         if (editing) wx.redirectTo({ url: `/pages/detail/index?id=${work.id}` });
         else { this.reset(); this.setData({ progress: '完成' }); wx.navigateTo({ url: `/pages/detail/index?id=${work.id}` }); }
       } catch (error) {
+        if (!isCurrent()) return;
         const failure = failSubmission(this.data.form, errorMessage(error));
         const fields: Record<number, string> = { 1011: 'content', 1012: 'content', 1013: 'tags', 1014: 'files', 1015: 'files', 1016: 'files' };
         this.setData({ ...failure, field: error instanceof ApiError ? fields[error.code] || '' : '', uncertain: error instanceof ApiError && error.uncertain });
         if (error instanceof ApiError && error.status === 401) this.setData({ ready: false, identity: 'expired' });
         if (error instanceof ApiError && error.status === 403) this.setData({ blocked: errorMessage(error), ready: false, previews: [] });
         if (editing && error instanceof ApiError && (error.status === 409 || unavailableCode(error))) await this.checkStatus();
-      } finally { this.setData({ busy: false }); }
+      } finally { if (isCurrent()) this.setData({ busy: false }); }
     },
     login() { goLogin(this.source()); },
     async checkStatus() {
       if (!editing) return;
-      try { const work = await api<WorkDetail>(`/api/works/${this.id}`); if (work.user.id !== auth.user()?.id) this.setData({ blocked: '无权限：只能编辑自己的作品', ready: false, previews: [] }); }
-      catch (error) { const code = unavailableCode(error); if (code) this.setData({ blocked: code === 1004 ? '作品不存在' : '作品已移除，不能编辑', ready: false, previews: [] }); else this.setData({ error: errorMessage(error) }); }
+      const generation = this.generation;
+      try { const work = await api<WorkDetail>(`/api/works/${this.id}`); if (generation !== this.generation) return; if (work.user.id !== auth.user()?.id) this.setData({ blocked: '无权限：只能编辑自己的作品', ready: false, previews: [] }); }
+      catch (error) { if (generation !== this.generation) return; const code = unavailableCode(error); if (code) this.setData({ blocked: code === 1004 ? '作品不存在' : '作品已移除，不能编辑', ready: false, previews: [] }); else this.setData({ error: errorMessage(error) }); }
     },
     async checkResult() {
       if (this.data.checking) return;
