@@ -13,7 +13,7 @@
 
 ### 微信小程序
 
-- 首页作品流、标签筛选、关键词检索和分页加载。
+- 首页作品流、日期与标签组合筛选和分页加载（不含关键词搜索）。
 - 作品发布、编辑、删除，支持图片与视频上传。
 - 作品详情、评论、评分和互动状态。
 - 我的作品、登录状态恢复和未登录引导。
@@ -22,8 +22,8 @@
 ### 管理后台
 
 - 管理员登录、会话过期和按账号锁定。
-- 作品检索、查看、移除和状态管理。
-- 用户列表、禁用与恢复。
+- 作品查询、查看、移除和状态管理。
+- 用户列表、账号禁用及其作品联动下架（不提供恢复）。
 - CSRF 防护、输入转义和危险操作确认。
 
 ### 后端
@@ -57,6 +57,7 @@ campus-album/
 ├─ AGENTS.md               # 工程规则与协作协议
 ├─ story.md                # S1—S7 实施步骤
 ├─ package.json            # 小程序构建与前端质量命令
+├─ tools/                  # 公开仓库命令的本地文件守卫
 ├─ pyproject.toml          # Python 工具配置
 ├─ requirements.lock.txt   # Python 锁定依赖
 └─ tsconfig.json           # 小程序 TypeScript 配置
@@ -166,7 +167,7 @@ wx.setStorageSync('campus_album_api_base_url', 'http://192.168.x.x:5000') // 恢
 - `.archify/`（仅架构图 HTML 已整理到 `docs/architecture-campus-album.html`）
 - `.workbuddy/`
 
-因此，克隆本仓库后可以执行 `npm run build:mini`、`npm run typecheck` 和 `npm run lint`，也可以运行后端；但 `npm test`、`npm run traceability`、`npm run check:all` 依赖本地保留的 `tests-node/` 与 `scripts/`，公开仓库不包含这些文件。完整的 G5 验收证据仍以本地记录和独立审查为准。
+因此，克隆本仓库后可以执行 `npm run build:mini`、`npm run typecheck` 和 `npm run lint`，也可以运行后端；但 `npm test`、`npm run traceability`、`npm run check:all` 依赖本地保留的 `tests-node/` 与 `scripts/`，公开仓库不包含这些文件。缺少这些文件时，命令会明确报告缺失并以非零状态退出，不会以 0 项测试或缺失脚本冒充通过。完整的 G5 验收证据仍以本地记录和独立审查为准。
 
 ## 已知限制
 

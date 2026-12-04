@@ -19,6 +19,11 @@ export class AuthManager {
   user(): UserPublic | null { return this.confirmed && this.record && Date.parse(this.record.expires_at) > this.now() ? this.record.user : null; }
   token(): string | undefined { return this.user() ? this.record?.token : undefined; }
   ownsToken(token: string): boolean { return this.record?.token === token; }
+  // Distinguishes "never signed in" from "stored credential is no longer valid".
+  hasCredential(): boolean {
+    const stored = this.record || this.storage.get();
+    return !!stored && typeof stored === 'object' && typeof (stored as { token?: unknown }).token === 'string' && (stored as { token: string }).token.length > 0;
+  }
   clear(): void { this.generation++; this.pending = null; this.record = null; this.confirmed = false; this.confirmedAt = 0; this.storage.remove(); }
   accept(value: AuthResult): void {
     if (!validAuth(value) || Date.parse(value.expires_at) <= this.now()) { this.clear(); throw new ApiError(403, 1003, '该账号不能在小程序登录'); }

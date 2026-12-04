@@ -5,6 +5,7 @@ import { effectiveMedia, emptyForm, failSubmission, formFields, formFromWork, re
 import { confirmDiscard, selectTab, setLeaveGuard } from './leave';
 import { chooseMedia, makeCover, uploadMedia } from './media';
 import { buildMultipart } from './multipart';
+import { confirmIdentity, IdentityState, identityMessage } from './identity';
 import { detailView, myCard } from './presentation';
 import { goLogin, Source, workId } from './source';
 import { ApiError, errorMessage, unavailableCode } from './transport';
@@ -13,7 +14,7 @@ import { beijingToday, codePoints, normalizeTags, trimText, validateTags, valida
 
 interface EditorData {
   editing: boolean; form: WorkForm; tagInput: string; count: number; titleCount: number; today: string;
-  previews: { url: string; kind: 'image' | 'video' }[]; loading: boolean; ready: boolean; blocked: string; error: string;
+  previews: { url: string; kind: 'image' | 'video' }[]; loading: boolean; ready: boolean; blocked: string; error: string; identity: IdentityState;
   field: string; busy: boolean; progress: string; dirty: boolean; uncertain: boolean; mediaError: string;
   latest: ReturnType<typeof myCard<MyWorkCard>>[]; checking: boolean; latestChecked: boolean;
 }
@@ -27,7 +28,7 @@ interface EditorMethods {
 }
 export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Options<EditorData, EditorMethods> {
   return {
-    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false },
+    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', identity: 'checking' as IdentityState, field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false },
     id: 0, loaded: false, prompted: false, generation: 0, baseline: '',
     onLoad(options) { this.id = editing ? workId(options.id) || 0 : 0; this.baseline = JSON.stringify(this.data.form); },
     onShow() {
@@ -45,17 +46,22 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
     source() { return editing && this.id ? { page: 'edit', id: this.id } : { page: 'publish' }; },
     async enter() {
       const generation = ++this.generation;
-      this.setData({ loading: true, today: beijingToday(), ready: false, blocked: '' });
+      this.setData({ loading: true, today: beijingToday(), ready: false, blocked: '', identity: 'checking', error: '' });
       try {
-        const user = await auth.confirm(); if (generation !== this.generation) return;
-        if (!user) { if (!this.prompted) { this.prompted = true; goLogin(this.source()); } return; }
+        const identity = await confirmIdentity(); if (generation !== this.generation) return;
+        if (identity.state !== 'authenticated') {
+          this.setData({ identity: identity.state, error: identity.state === 'offline' ? identityMessage('offline', identity.error) : '' });
+          if (identity.state !== 'offline' && !this.prompted) { this.prompted = true; goLogin(this.source()); }
+          return;
+        }
+        const user = identity.user;
         if (editing) {
           if (!this.id) { this.setData({ blocked: '作品不存在' }); return; }
           const work = await api<WorkDetail>(`/api/works/${this.id}`); if (generation !== this.generation) return;
           if (work.user.id !== user.id) { this.setData({ blocked: '无权限：只能编辑自己的作品' }); return; }
           if (!this.loaded) { const form = formFromWork(detailView(work)); this.baseline = JSON.stringify(form); this.syncForm(form); this.loaded = true; }
         }
-        this.setData({ ready: true });
+        this.setData({ ready: true, identity: 'authenticated' });
         if (this.data.dirty) wx.enableAlertBeforeUnload({ message: '未提交的修改将丢失，确定离开？' });
       } catch (error) {
         if (generation !== this.generation) return;
@@ -99,7 +105,11 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
       const issue = validateWork(this.data.form); if (issue) { this.setData({ error: issue.message, field: issue.field }); return; }
       this.setData({ busy: true, error: '', field: '', progress: '确认登录状态', uncertain: false });
       try {
-        const user = await auth.confirm(); if (!user) { this.setData({ progress: '失败', ready: false }); goLogin(this.source()); return; }
+        const identity = await confirmIdentity();
+        if (identity.state !== 'authenticated') {
+          if (identity.state === 'offline') { this.setData({ progress: '失败', error: identityMessage('offline', identity.error) }); return; }
+          this.setData({ progress: '失败', ready: false, identity: identity.state }); goLogin(this.source()); return;
+        }
         const files = this.data.form.files;
         const fields = formFields(this.data.form);
         if (files.length) {
@@ -131,7 +141,7 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
         const failure = failSubmission(this.data.form, errorMessage(error));
         const fields: Record<number, string> = { 1011: 'content', 1012: 'content', 1013: 'tags', 1014: 'files', 1015: 'files', 1016: 'files' };
         this.setData({ ...failure, field: error instanceof ApiError ? fields[error.code] || '' : '', uncertain: error instanceof ApiError && error.uncertain });
-        if (error instanceof ApiError && error.status === 401) this.setData({ ready: false });
+        if (error instanceof ApiError && error.status === 401) this.setData({ ready: false, identity: 'expired' });
         if (error instanceof ApiError && error.status === 403) this.setData({ blocked: errorMessage(error), ready: false, previews: [] });
         if (editing && error instanceof ApiError && (error.status === 409 || unavailableCode(error))) await this.checkStatus();
       } finally { this.setData({ busy: false }); }

@@ -2,7 +2,17 @@
   <view class="page-head serif">账号设置</view>
 
   <view wx:if="{{loading}}" class="panel state loading">正在确认登录状态…</view>
-  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">请重新登录</view><view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="home">游客浏览首页</button><button class="link" bindtap="enter">重试身份确认</button></view>
+  <view wx:elif="{{!ready}}" class="panel state">
+    <view wx:if="{{identity === 'offline'}}" class="state-title">登录状态暂时无法确认</view>
+    <view wx:elif="{{identity === 'expired'}}" class="state-title">登录状态已失效</view>
+    <view wx:else class="state-title">请先登录</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <text wx:if="{{identity === 'offline'}}" class="muted">网络异常不等同于未登录，可恢复网络后重试</text>
+    <text wx:elif="{{identity === 'expired'}}" class="muted">原登录凭据已失效，请重新登录</text>
+    <button wx:if="{{identity !== 'offline'}}" class="primary" bindtap="login">去登录</button>
+    <button class="link" bindtap="home">游客浏览首页</button>
+    <button class="link" bindtap="enter">重试身份确认</button>
+  </view>
 
   <block wx:else>
     <view class="group">

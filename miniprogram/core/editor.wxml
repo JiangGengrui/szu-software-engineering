@@ -4,7 +4,17 @@
 
   <view wx:if="{{loading}}" class="panel state loading">正在确认身份与作品状态…</view>
   <view wx:elif="{{blocked}}" class="panel state"><view class="state-title">{{blocked}}</view><text class="muted">没有可用的编辑权限，不会保存任何修改</text><button bindtap="enter">刷新状态</button></view>
-  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">登录后才能{{editing ? '编辑' : '发布'}}</view><view wx:if="{{error}}" class="error">{{error}}</view><text class="muted">游客仍可浏览首页，登录后不会自动提交</text><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="enter">重试身份确认</button></view>
+  <view wx:elif="{{!ready}}" class="panel state">
+    <view wx:if="{{identity === 'offline'}}" class="state-title">登录状态暂时无法确认</view>
+    <view wx:elif="{{identity === 'expired'}}" class="state-title">登录状态已失效</view>
+    <view wx:else class="state-title">登录后才能{{editing ? '编辑' : '发布'}}</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <text wx:if="{{identity === 'offline'}}" class="muted">网络异常不等同于未登录，可恢复网络后重试</text>
+    <text wx:elif="{{identity === 'expired'}}" class="muted">原登录凭据已失效，请重新登录</text>
+    <text wx:else class="muted">游客仍可浏览首页，登录后不会自动提交</text>
+    <button wx:if="{{identity !== 'offline'}}" class="primary" bindtap="login">去登录</button>
+    <button class="link" bindtap="enter">重试身份确认</button>
+  </view>
 
   <block wx:else>
     <view wx:if="{{progress}}" class="upload-status"><text class="upload-dot"/><text>冲洗中 · {{progress}}</text></view>
