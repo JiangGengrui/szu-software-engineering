@@ -603,12 +603,12 @@
 - 类型：小程序客户端缺陷修复、无障碍语义补充、README 与命令守卫修正；接口契约、数据库结构、SPEC 业务规则与视觉体系不变。
 - 原因：详情页 `onShow()` 复用读取 generation，使重新显示时正在进行的评论/评分写请求被判定过期，`commentBusy`/`ratingBusy` 可能永久无法释放；mine、settings、publish/edit 将网络异常与未登录混为同一提示；README 描述了未实现的“关键词检索”和“用户恢复”；自定义 tabBar 缺少选中状态与角色语义；`npm test` 在公开克隆中因缺少 `tests-node/` 而以 0 项测试退出 0。
 - 改动：
-  - `miniprogram/pages/detail/index.ts`：新增独立 `writeGeneration`，写请求在 `onUnload` 与作品不可用时失效，页面重新显示只重启读取 generation；评论/评分完成、失败与 finally 均按写生命周期释放 busy，不提前清除以保留防重复提交。
+  - `miniprogram/pages/detail/index.ts`：新增独立 `writeGeneration`，写请求在 `onUnload` 与作品不可用时失效，页面重新显示只重启读取 generation；评论/评分完成、失败与 finally 均按写生命周期释放 busy，不提前清除以保留防重复提交；下拉刷新与重试在作品可见时改为原地 quiet 重新校验，读取路径不再重置 busy。
   - `miniprogram/core/auth.ts`、`miniprogram/core/identity.ts`：新增 `hasCredential()` 与统一的 `confirmIdentity()`，区分 `anonymous`、`expired`、`offline`、`authenticated`。
   - `miniprogram/pages/mine`、`pages/settings`、`core/editor-page` 及对应 WXML：统一身份确认状态与提示；网络异常显示“登录状态暂时无法确认”，不再显示“请先登录”；凭据失效显示“登录状态已失效”。
   - `miniprogram/custom-tab-bar/index.wxml`：增加 `aria-role="tablist"`、`aria-role="tab"`、`aria-selected` 与装饰图标 `aria-hidden`。
   - `README.md`：删除未实现的关键词检索与用户恢复描述，说明缺少本地测试/脚本时命令以非零状态退出；目录结构补充 `tools/`。
   - `package.json`、`tools/local-runner.mjs`：`test`/`traceability`/`check:all` 先守卫本地保留文件；`tests-node/` 缺失或无测试文件时拒绝以 0 项测试通过，存在时运行真实测试。
-- 测试：新增本地 `tests-node` 用例，覆盖评论/评分在页面重新显示后的 busy 释放、身份四态分类与 tabBar 无障碍属性。`npm run typecheck`、`npm run lint` 退出 0；`npm test` 9 项通过；临时移走 `tests-node/` 后 `npm test` 退出 1 并给出缺失提示。
+- 测试：新增本地 `tests-node` 用例，覆盖评论/评分在页面重新显示后的 busy 释放、身份四态分类与 tabBar 无障碍属性。`npm run typecheck`、`npm run lint` 退出 0；`npm test` 11 项通过；临时移走 `tests-node/` 后 `npm test` 退出 1 并给出缺失提示。
 - 边界：`tests-node/` 与 `scripts/` 仍按仓库边界仅保留本地，未纳入公开版本库；未启动微信开发者工具、真机、后台浏览器或 20 客户端性能验证；后端未改动，未重跑 pytest；G5 未通过。
 - 记录人：CodeBuddy，根据用户 2026-12-04 的第一轮定向修复要求与上述实际命令输出记录。

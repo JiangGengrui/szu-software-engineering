@@ -16,7 +16,9 @@ Page({
   onPullDownRefresh() { void this.reload(); },
   onReachBottom() { void this.loadComments(); },
   stopUnavailable(code: number) { this.generation++; this.ratingGeneration++; this.writeGeneration++; this.pager.reset(); this.setData({ ...unavailableState(code), commentCount: 0, own: false, commentBusy: false, ratingBusy: false, error: '' }); },
-  reload() { return this.load(false); },
+  // Pull-down and retry re-check a visible article in place. A full reset is only for
+  // the initial load or when no article is on screen, so busy flags owned by writes survive.
+  reload() { return this.load(!!this.data.work); },
   async load(quiet: boolean) {
     if (!this.id) { this.stopUnavailable(1004); wx.stopPullDownRefresh(); return; }
     const generation = ++this.generation; this.ratingGeneration++; this.pager.reset();
@@ -26,7 +28,8 @@ Page({
       this.setData({ error: '', unavailable: '', commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', mediaError: '' });
     } else {
       this.scoreEdited = false;
-      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, ratingBusy: false, commentBusy: false, mediaError: '', loggedIn: false, own: false });
+      // commentBusy/ratingBusy are owned by the write generation, never reset by reads.
+      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, mediaError: '', loggedIn: false, own: false });
     }
     try {
       const work = await api<WorkDetail>(`/api/works/${this.id}`);
