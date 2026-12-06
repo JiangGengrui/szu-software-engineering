@@ -2,6 +2,7 @@ import { api } from './api';
 import { auth } from './auth';
 import { UPLOAD_TIMEOUT } from './config';
 import { effectiveMedia, emptyForm, failSubmission, formFields, formFromWork, replaceSelection } from './form';
+import { IdentityState, identityOutcome, identityView, shouldPromptLogin } from './identity';
 import { confirmDiscard, selectTab, setLeaveGuard } from './leave';
 import { chooseMedia, makeCover, uploadMedia } from './media';
 import { buildMultipart } from './multipart';
@@ -16,6 +17,7 @@ interface EditorData {
   previews: { url: string; kind: 'image' | 'video' }[]; loading: boolean; ready: boolean; blocked: string; error: string;
   field: string; busy: boolean; progress: string; dirty: boolean; uncertain: boolean; mediaError: string;
   latest: ReturnType<typeof myCard<MyWorkCard>>[]; checking: boolean; latestChecked: boolean;
+  identity: IdentityState; identityTitle: string; identityError: string;
 }
 interface EditorMethods {
   id: number; loaded: boolean; prompted: boolean; generation: number; baseline: string;
@@ -27,7 +29,7 @@ interface EditorMethods {
 }
 export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Options<EditorData, EditorMethods> {
   return {
-    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false },
+    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '' },
     id: 0, loaded: false, prompted: false, generation: 0, baseline: '',
     onLoad(options) { this.id = editing ? workId(options.id) || 0 : 0; this.baseline = JSON.stringify(this.data.form); },
     onShow() {
@@ -44,25 +46,30 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
     onUnload() { this.generation++; if (!editing) setLeaveGuard(null); },
     source() { return editing && this.id ? { page: 'edit', id: this.id } : { page: 'publish' }; },
     async enter() {
-      const generation = ++this.generation;
-      this.setData({ loading: true, today: beijingToday(), ready: false, blocked: '' });
+      const generation = ++this.generation, hadCredential = auth.hasCredential();
+      this.setData({ ...identityView('checking'), loading: true, today: beijingToday(), ready: false, blocked: '' });
       try {
         const user = await auth.confirm(); if (generation !== this.generation) return;
-        if (!user) { if (!this.prompted) { this.prompted = true; goLogin(this.source()); } return; }
+        if (!user) {
+          const view = identityOutcome(hadCredential);
+          this.setData(view);
+          if (shouldPromptLogin(view.identity) && !this.prompted) { this.prompted = true; goLogin(this.source()); }
+          return;
+        }
         if (editing) {
-          if (!this.id) { this.setData({ blocked: '作品不存在' }); return; }
+          if (!this.id) { this.setData({ ...identityView('ready'), blocked: '作品不存在' }); return; }
           const work = await api<WorkDetail>(`/api/works/${this.id}`); if (generation !== this.generation) return;
-          if (work.user.id !== user.id) { this.setData({ blocked: '无权限：只能编辑自己的作品' }); return; }
+          if (work.user.id !== user.id) { this.setData({ ...identityView('ready'), blocked: '无权限：只能编辑自己的作品' }); return; }
           if (!this.loaded) { const form = formFromWork(detailView(work)); this.baseline = JSON.stringify(form); this.syncForm(form); this.loaded = true; }
         }
-        this.setData({ ready: true });
+        this.setData({ ...identityView('ready'), ready: true });
         if (this.data.dirty) wx.enableAlertBeforeUnload({ message: '未提交的修改将丢失，确定离开？' });
       } catch (error) {
         if (generation !== this.generation) return;
         const code = unavailableCode(error);
-        if (code) this.setData({ blocked: code === 1004 ? '作品不存在' : '作品已移除，不能编辑', previews: [] });
-        else if (error instanceof ApiError && error.status === 403) this.setData({ blocked: errorMessage(error), previews: [] });
-        else this.setData({ error: errorMessage(error) });
+        if (code) this.setData({ ...identityView('ready'), blocked: code === 1004 ? '作品不存在' : '作品已移除，不能编辑', previews: [] });
+        else if (error instanceof ApiError && error.status === 403) this.setData({ ...identityView('ready'), blocked: errorMessage(error), previews: [] });
+        else this.setData({ ...identityOutcome(hadCredential, error), error: errorMessage(error) });
       } finally { if (generation === this.generation) this.setData({ loading: false }); }
     },
     syncForm(form) { this.setData({ form, previews: effectiveMedia(form), count: codePoints(trimText(form.content)), titleCount: codePoints(form.title) }); },
@@ -97,9 +104,11 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
       if (this.data.busy || !this.data.ready) return;
       if (trimText(this.data.tagInput) && !this.addTag()) return;
       const issue = validateWork(this.data.form); if (issue) { this.setData({ error: issue.message, field: issue.field }); return; }
+      const hadCredential = auth.hasCredential();
       this.setData({ busy: true, error: '', field: '', progress: '确认登录状态', uncertain: false });
       try {
-        const user = await auth.confirm(); if (!user) { this.setData({ progress: '失败', ready: false }); goLogin(this.source()); return; }
+        const user = await auth.confirm();
+        if (!user) { const view = identityOutcome(hadCredential); this.setData({ ...view, progress: '失败', ready: false }); goLogin(this.source()); return; }
         const files = this.data.form.files;
         const fields = formFields(this.data.form);
         if (files.length) {
@@ -131,7 +140,7 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
         const failure = failSubmission(this.data.form, errorMessage(error));
         const fields: Record<number, string> = { 1011: 'content', 1012: 'content', 1013: 'tags', 1014: 'files', 1015: 'files', 1016: 'files' };
         this.setData({ ...failure, field: error instanceof ApiError ? fields[error.code] || '' : '', uncertain: error instanceof ApiError && error.uncertain });
-        if (error instanceof ApiError && error.status === 401) this.setData({ ready: false });
+        if (error instanceof ApiError && error.status === 401) this.setData({ ...identityOutcome(true), ready: false });
         if (error instanceof ApiError && error.status === 403) this.setData({ blocked: errorMessage(error), ready: false, previews: [] });
         if (editing && error instanceof ApiError && (error.status === 409 || unavailableCode(error))) await this.checkStatus();
       } finally { this.setData({ busy: false }); }

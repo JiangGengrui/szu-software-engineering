@@ -1,6 +1,7 @@
 import { api } from '../../core/api';
 import { auth } from '../../core/auth';
 import { selectTab } from '../../core/leave';
+import { identityOutcome, identityView, shouldPromptLogin } from '../../core/identity';
 import { cacheRemoteMedia } from '../../core/media';
 import { Pager } from '../../core/paging';
 import { myCard } from '../../core/presentation';
@@ -8,7 +9,7 @@ import { goLogin } from '../../core/source';
 import { ApiError, errorMessage } from '../../core/transport';
 import { MyWorkCard, PageResult, TapEvent } from '../../core/types';
 Page({
-  data: { username: '', ready: false, checking: true, loading: false, list: [] as ReturnType<typeof myCard<MyWorkCard>>[], groups: [] as { label: string; items: ReturnType<typeof myCard<MyWorkCard>>[] }[], error: '', actionError: '', done: false, total: 0, deleting: 0, mediaFailures: {} as Record<string, boolean>, resolvedCovers: {} as Record<number, string> },
+  data: { username: '', ready: false, checking: true, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '', loading: false, list: [] as ReturnType<typeof myCard<MyWorkCard>>[], groups: [] as { label: string; items: ReturnType<typeof myCard<MyWorkCard>>[] }[], error: '', actionError: '', done: false, total: 0, deleting: 0, mediaFailures: {} as Record<string, boolean>, resolvedCovers: {} as Record<number, string> },
   pager: new Pager<MyWorkCard>(10), prompted: false, generation: 0,
   onShow() { selectTab(this, 'mine'); void (this.data.ready ? this.softRefresh() : this.refresh()); },
   onUnload() { this.generation++; this.pager.reset(); },
@@ -28,31 +29,45 @@ Page({
   },
   async softRefresh() {
     const ticket = this.pager.reload(); if (!ticket) { wx.stopPullDownRefresh(); return; }
-    const generation = ++this.generation; this.sync();
+    const generation = ++this.generation, hadCredential = auth.hasCredential(); this.sync();
+    this.setData({ ...identityView('checking'), checking: true });
     try {
       const user = await auth.confirm(); if (generation !== this.generation) return;
-      if (!user) { this.pager.reset(); this.sync(); this.setData({ checking: false, ready: false, username: '' }); return; }
-      this.setData({ username: user.username });
+      if (!user) { const view = identityOutcome(hadCredential); this.pager.reset(); this.sync(); this.setData({ ...view, checking: false, ready: false, username: '' }); return; }
+      this.setData({ ...identityView('ready'), checking: false, username: user.username });
       this.pager.resolve(ticket, await api<PageResult<MyWorkCard>>('/api/works/mine?page=1&page_size=10', { protected: true, source: { page: 'mine' } }));
     } catch (error) {
       if (generation !== this.generation) return;
       this.pager.reject(ticket, errorMessage(error));
-      if (error instanceof ApiError && error.status === 401) { this.pager.reset(); this.setData({ ready: false, username: '' }); }
+      const view = identityOutcome(hadCredential, error);
+      if (view.identity === 'expired') this.pager.reset();
+      this.setData({ ...view, checking: false, ready: false, username: '' });
     } finally { if (generation === this.generation) this.sync(); wx.stopPullDownRefresh(); }
   },
   async refresh() {
-    const generation = ++this.generation; this.pager.reset(); this.sync(); this.setData({ checking: true, ready: false, username: '', mediaFailures: {}, resolvedCovers: {} });
+    const generation = ++this.generation, hadCredential = auth.hasCredential();
+    this.pager.reset(); this.sync();
+    this.setData({ ...identityView('checking'), checking: true, ready: false, username: '', mediaFailures: {}, resolvedCovers: {} });
     try {
       const user = await auth.confirm(); if (generation !== this.generation) return;
-      if (!user) { if (!this.prompted) { this.prompted = true; goLogin({ page: 'mine' }); } return; }
-      this.setData({ username: user.username, ready: true }); await this.loadMore();
-    } catch (error) { if (generation === this.generation) this.setData({ error: errorMessage(error) }); }
+      if (!user) {
+        const view = identityOutcome(hadCredential);
+        this.setData({ ...view, checking: false, ready: false, username: '' });
+        if (shouldPromptLogin(view.identity) && !this.prompted) { this.prompted = true; goLogin({ page: 'mine' }); }
+        return;
+      }
+      this.setData({ ...identityView('ready'), checking: false, username: user.username, ready: true }); await this.loadMore();
+    } catch (error) {
+      if (generation !== this.generation) return;
+      const view = identityOutcome(hadCredential, error);
+      this.setData({ ...view, checking: false, ready: false, username: '', error: errorMessage(error) });
+    }
     finally { if (generation === this.generation) this.setData({ checking: false }); wx.stopPullDownRefresh(); }
   },
   async loadMore() {
     if (!this.data.ready) return; const ticket = this.pager.begin(); if (!ticket) return; this.sync();
     try { this.pager.resolve(ticket, await api<PageResult<MyWorkCard>>(`/api/works/mine?page=${ticket.page}&page_size=10`, { protected: true, source: { page: 'mine' } })); }
-    catch (error) { if (!this.pager.current(ticket)) return; this.pager.reject(ticket, errorMessage(error)); if (error instanceof ApiError && error.status === 401) { this.pager.reset(); this.setData({ ready: false, username: '' }); } }
+    catch (error) { if (!this.pager.current(ticket)) return; this.pager.reject(ticket, errorMessage(error)); if (error instanceof ApiError && error.status === 401) { this.pager.reset(); this.setData({ ...identityOutcome(true), ready: false, username: '' }); } }
     finally { this.sync(); }
   },
   open(event: TapEvent) { wx.navigateTo({ url: `/pages/detail/index?id=${event.currentTarget.dataset.id}` }); },
@@ -69,7 +84,7 @@ Page({
     } catch (error) {
       if (generation !== this.generation) return;
       this.setData({ actionError: errorMessage(error) });
-      if (error instanceof ApiError && error.status === 401) { this.pager.reset(); this.sync(); this.setData({ ready: false, username: '', error: errorMessage(error) }); }
+      if (error instanceof ApiError && error.status === 401) { this.pager.reset(); this.sync(); this.setData({ ...identityOutcome(true), ready: false, username: '', error: errorMessage(error) }); }
       if (error instanceof ApiError && error.status === 409) await this.refresh();
     }
     finally { this.setData({ deleting: 0 }); }

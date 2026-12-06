@@ -17,6 +17,7 @@ export class AuthManager {
   private pending: Promise<UserPublic | null> | null = null;
   constructor(private storage: AuthStorage, private check: (token: string) => Promise<UserPublic>, private now: () => number = Date.now) {}
   user(): UserPublic | null { return this.confirmed && this.record && Date.parse(this.record.expires_at) > this.now() ? this.record.user : null; }
+  hasCredential(): boolean { return validAuth(this.record || this.storage.get()); }
   token(): string | undefined { return this.user() ? this.record?.token : undefined; }
   ownsToken(token: string): boolean { return this.record?.token === token; }
   clear(): void { this.generation++; this.pending = null; this.record = null; this.confirmed = false; this.confirmedAt = 0; this.storage.remove(); }

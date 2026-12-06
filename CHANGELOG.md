@@ -597,3 +597,18 @@
 - 校验：`npm run lint`、`npm run typecheck`、`npm test`（202 项通过）、`node scripts/check-traceability.mjs .`（结构通过，163/163 覆盖、113 执行、50 未验证）实际执行退出 0；后端代码未改动。
 - 边界：本轮未在微信开发者工具或真机渲染；宋体回退、SVG 图标渲染、swiper 首屏性能与文本对比度须按 D-025 在 iOS/Android 真机复验；SPEC 措辞变更需独立复核，不因本轮自测宣告 G1/G5 通过。
 - 记录人：CodeBuddy，根据用户 2026-11-27 的方向确认与“图标选取B、字体按照上面的方案”指令记录。
+
+## 2026-12-04 变更 045 — 定向修复读写竞态、身份状态与公开仓库脚本
+
+- 类型：实现缺陷修复、文案校正与工程可复现性改善；接口契约、数据库结构、SPEC 需求和相纸质视觉体系不变。
+- 原因：详情页 `onShow` 与互动写请求共用 generation，可能使 `commentBusy`/`ratingBusy` 永久不释放；受限页面把身份确认的网络失败误显示为“请先登录”；README 含关键词检索与用户恢复等超范围描述；TabBar 缺少明确无障碍角色/选中语义；公开仓库缺少部分 npm 脚本依赖的本地文件。
+- 改动：
+  - `miniprogram/pages/detail/index.ts`：读取 generation 与评论/评分写令牌分离；`onShow` 与显式重载只重读页面，不取消在途写请求；仅卸载和作品不可用终止写请求，`finally` 按写令牌释放 busy，重载不会提前清空 busy，重复提交仍由 busy 拦截。
+  - `miniprogram/core/identity.ts`、`core/auth.ts`、`pages/mine`、`pages/settings`、`core/editor-page.ts` 与对应 WXML：新增统一的 checking/guest/expired/network/ready 状态、标题与独立错误字段；`auth.hasCredential()` 区分未登录与凭据失效；网络异常不触发登录跳转，也不再显示为“请先登录”；改密 403 保留具体错误与 `ready`，仅 401 标记凭据失效。
+  - `miniprogram/custom-tab-bar/index.wxml`：容器与条目声明 `tablist`/`tab` 角色，并按 `selected === item.page` 暴露 `aria-selected`；视觉类名不变。
+  - `README.md`：删除关键词检索、用户恢复描述，改为日期/标签筛选与禁用（不恢复）；同步实际测试数量；说明缺失本地测试资产时脚本会明确失败，不跳过测试或伪造证据。
+  - `package.json`：为 `test`、`traceability`、`check:all` 增加缺失本地资产护栏，公开仓库得到明确错误退出码；原有完整检查命令与测试产物不变。
+  - `tests-node/mini-pages.test.cjs`：新增 8 项回归，覆盖 onShow/重载期间的评论与评分写请求、busy 不提前释放、四类身份状态、改密 403/401、TabBar 语义与公开仓库脚本/文案护栏；脚本护栏改为在缺失本地资产的目录中真实执行并断言退出码。
+- 校验：`.venv/Scripts/python.exe -m ruff check backend tests`、`mypy backend`、`pytest tests --cov=album --cov-branch` 均通过（386 项，覆盖率97%）；`npm run lint`、`npm run typecheck`、`npm test` 均通过（210 项）；`node scripts/check-traceability.mjs .` 退出0，结构通过但 G5 未通过。
+- 边界：未启动真实浏览器，未按 D-025 在微信开发者工具或 iOS/Android 真机复验无障碍朗读与页面状态；20 客户端性能、课堂演示与独立 G5 仍未验证。工作树原有 `miniprogram/project.config.json` 修改未纳入本轮改动，未提交 Git commit。
+- 记录人：CodeBuddy，根据用户“第一轮定向修复”请求与实际执行输出记录。

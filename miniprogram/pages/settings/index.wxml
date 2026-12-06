@@ -1,8 +1,9 @@
 <view class="page settings-page">
   <view class="page-head serif">账号设置</view>
 
-  <view wx:if="{{loading}}" class="panel state loading">正在确认登录状态…</view>
-  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">请重新登录</view><view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="home">游客浏览首页</button><button class="link" bindtap="enter">重试身份确认</button></view>
+  <view wx:if="{{identity === 'checking'}}" class="panel state loading">{{identityTitle}}</view>
+  <view wx:elif="{{identity === 'network'}}" class="panel state"><view class="state-title">{{identityTitle}}</view><view class="error">{{identityError}}</view><button class="link" bindtap="enter">重试身份确认</button><button class="link" bindtap="home">游客浏览首页</button></view>
+  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">{{identityTitle}}</view><view wx:if="{{identityError}}" class="error">{{identityError}}</view><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="home">游客浏览首页</button><button class="link" bindtap="enter">重试身份确认</button></view>
 
   <block wx:else>
     <view class="group">

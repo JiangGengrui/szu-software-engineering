@@ -9,24 +9,31 @@ import { CommentPublic, InputEvent, PageResult, RatingStats, TapEvent, WorkDetai
 import { codePoints, trimText, validateComment, validateScore } from '../../core/validation';
 Page({
   data: { work: null as WorkDetail | null, loading: true, error: '', unavailable: '', comments: [] as (CommentPublic & { time: string })[], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', comment: '', commentCount: 0, commentBusy: false, ratingText: '', myScore: null as number | null, score: 0, stars: [1, 2, 3, 4, 5], ratingBusy: false, ratingError: '', loggedIn: false, own: false, mediaError: '', videoHeight: 220 },
-  id: 0, generation: 0, ratingGeneration: 0, scoreEdited: false, pager: new Pager<CommentPublic>(20),
+  id: 0, generation: 0, ratingGeneration: 0, commentWriteGeneration: 0, ratingWriteGeneration: 0, scoreEdited: false, pager: new Pager<CommentPublic>(20),
   onLoad(options) { this.id = workId(options.id) || 0; },
   onShow() { void this.load(!!this.data.work); },
-  onUnload() { this.generation++; this.ratingGeneration++; this.pager.reset(); },
+  onUnload() { this.invalidatePage(); },
   onPullDownRefresh() { void this.reload(); },
   onReachBottom() { void this.loadComments(); },
-  stopUnavailable(code: number) { this.generation++; this.ratingGeneration++; this.pager.reset(); this.setData({ ...unavailableState(code), commentCount: 0, own: false, commentBusy: false, ratingBusy: false, error: '' }); },
+  stopUnavailable(code: number) { this.invalidatePage(); this.setData({ ...unavailableState(code), commentCount: 0, own: false, commentBusy: false, ratingBusy: false, error: '' }); },
   reload() { return this.load(false); },
+  // Reads (onShow and explicit reload) never cancel in-flight writes. Only unmounting the page or
+  // making the work unavailable ends them; otherwise finally releases busy on the write's own token.
+  invalidateReads() { this.generation++; this.ratingGeneration++; this.pager.reset(); },
+  invalidatePage() { this.invalidateReads(); this.commentWriteGeneration++; this.ratingWriteGeneration++; },
+  isCurrentCommentWrite(generation: number) { return generation === this.commentWriteGeneration; },
+  isCurrentRatingWrite(generation: number) { return generation === this.ratingWriteGeneration; },
   async load(quiet: boolean) {
     if (!this.id) { this.stopUnavailable(1004); wx.stopPullDownRefresh(); return; }
-    const generation = ++this.generation; this.ratingGeneration++; this.pager.reset();
+    this.invalidateReads();
+    const generation = this.generation;
     // Returning from login or an image preview re-checks the server without unmounting the
     // article, so the reader keeps their scroll position and unsubmitted comment draft.
     if (quiet) {
       this.setData({ error: '', unavailable: '', commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', mediaError: '' });
     } else {
       this.scoreEdited = false;
-      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, ratingBusy: false, commentBusy: false, mediaError: '', loggedIn: false, own: false });
+      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, mediaError: '', loggedIn: false, own: false });
     }
     try {
       const work = await api<WorkDetail>(`/api/works/${this.id}`);
@@ -63,32 +70,35 @@ Page({
   inputComment(event: InputEvent) { this.setData({ comment: event.detail.value, commentCount: codePoints(trimText(event.detail.value)), commentError: '' }); },
   async sendComment() {
     if (!this.data.work || this.data.commentBusy) return;
-    this.setData({ commentBusy: true, commentError: '' }); const generation = this.generation;
+    const writeGeneration = ++this.commentWriteGeneration;
+    const isCurrent = () => this.isCurrentCommentWrite(writeGeneration);
+    this.setData({ commentBusy: true, commentError: '' });
     try {
-      if (!await requireUser({ page: 'detail', id: this.id }, () => generation === this.generation)) return;
-      if (generation !== this.generation) return;
+      if (!await requireUser({ page: 'detail', id: this.id }, isCurrent)) return;
       const issue = validateComment(this.data.comment); if (issue) { this.setData({ commentError: issue.message }); return; }
-      await api<CommentPublic>(`/api/works/${this.id}/comments`, { method: 'POST', protected: true, source: { page: 'detail', id: this.id }, isCurrent: () => generation === this.generation, data: { content: trimText(this.data.comment) } });
-      if (generation !== this.generation) return;
+      await api<CommentPublic>(`/api/works/${this.id}/comments`, { method: 'POST', protected: true, source: { page: 'detail', id: this.id }, isCurrent, data: { content: trimText(this.data.comment) } });
+      if (!isCurrent()) return;
       this.setData({ comment: '', commentCount: 0, loggedIn: true }); this.pager.reset(); await this.loadComments();
-    } catch (error) { if (generation !== this.generation) return; const code = unavailableCode(error); if (code) this.stopUnavailable(code); else this.setData({ commentError: errorMessage(error), loggedIn: !!auth.user() }); }
-    finally { if (generation === this.generation) this.setData({ commentBusy: false }); }
+    } catch (error) { if (!isCurrent()) return; const code = unavailableCode(error); if (code) this.stopUnavailable(code); else this.setData({ commentError: errorMessage(error), loggedIn: !!auth.user() }); }
+    finally { if (isCurrent()) this.setData({ commentBusy: false }); }
   },
   selectScore(event: TapEvent) { if (!this.data.own && !this.data.ratingBusy) { this.scoreEdited = true; this.setData({ score: Number(event.currentTarget.dataset.score), ratingError: '' }); } },
   async sendRating() {
     if (!this.data.work || this.data.ratingBusy) return;
-    const generation = this.generation, ratingGeneration = ++this.ratingGeneration;
-    // Invalidate earlier reads before awaiting identity; they must not reset the selected score.
+    // Invalidate earlier rating reads, but keep the write on its own lifecycle so onShow cannot strand busy.
+    this.ratingGeneration++;
+    const writeGeneration = ++this.ratingWriteGeneration;
+    const isCurrent = () => this.isCurrentRatingWrite(writeGeneration);
     this.setData({ ratingBusy: true, ratingError: '' });
     try {
-      if (!await requireUser({ page: 'detail', id: this.id }, () => generation === this.generation)) return;
-      if (!this.isCurrentRating(generation, ratingGeneration) || !this.data.work) return;
+      if (!await requireUser({ page: 'detail', id: this.id }, isCurrent)) return;
+      if (!isCurrent() || !this.data.work) return;
       const own = auth.user()?.id === this.data.work.user.id; this.setData({ own });
       const issue = validateScore(this.data.score, own); if (issue) { this.setData({ ratingError: issue.message }); return; }
-      const stats = await api<RatingStats>(`/api/works/${this.id}/rating`, { method: 'PUT', protected: true, source: { page: 'detail', id: this.id }, isCurrent: () => this.isCurrentRating(generation, ratingGeneration), data: { score: this.data.score } });
-      if (this.isCurrentRating(generation, ratingGeneration)) { this.scoreEdited = false; this.setData({ loggedIn: true, myScore: stats.my_score, score: stats.my_score || 0, ratingText: ratingText(stats.rating_avg, stats.rating_count) }); }
-    } catch (error) { if (!this.isCurrentRating(generation, ratingGeneration)) return; const code = unavailableCode(error); if (code) this.stopUnavailable(code); else this.setData({ ratingError: errorMessage(error), loggedIn: !!auth.user() }); }
-    finally { if (this.isCurrentRating(generation, ratingGeneration)) this.setData({ ratingBusy: false }); }
+      const stats = await api<RatingStats>(`/api/works/${this.id}/rating`, { method: 'PUT', protected: true, source: { page: 'detail', id: this.id }, isCurrent, data: { score: this.data.score } });
+      if (isCurrent()) { this.scoreEdited = false; this.setData({ loggedIn: true, myScore: stats.my_score, score: stats.my_score || 0, ratingText: ratingText(stats.rating_avg, stats.rating_count) }); }
+    } catch (error) { if (!isCurrent()) return; const code = unavailableCode(error); if (code) this.stopUnavailable(code); else this.setData({ ratingError: errorMessage(error), loggedIn: !!auth.user() }); }
+    finally { if (isCurrent()) this.setData({ ratingBusy: false }); }
   },
   preview(event: TapEvent) { const urls = this.data.work?.media.filter(media => media.kind === 'image').map(media => media.url) || []; if (urls.length) wx.previewImage({ current: event.currentTarget.dataset.value || urls[0], urls }); },
   async mediaFailed(event?: TapEvent) {

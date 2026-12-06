@@ -2,9 +2,10 @@
   <view class="editor-head serif">{{editing ? '编辑作品' : '发布校园记录'}}</view>
   <view class="editor-sub">CAMPUS ALBUM · {{editing ? 'EDIT' : 'NEW'}}</view>
 
-  <view wx:if="{{loading}}" class="panel state loading">正在确认身份与作品状态…</view>
+  <view wx:if="{{identity === 'checking'}}" class="panel state loading">{{identityTitle}}</view>
   <view wx:elif="{{blocked}}" class="panel state"><view class="state-title">{{blocked}}</view><text class="muted">没有可用的编辑权限，不会保存任何修改</text><button bindtap="enter">刷新状态</button></view>
-  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">登录后才能{{editing ? '编辑' : '发布'}}</view><view wx:if="{{error}}" class="error">{{error}}</view><text class="muted">游客仍可浏览首页，登录后不会自动提交</text><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="enter">重试身份确认</button></view>
+  <view wx:elif="{{identity === 'network'}}" class="panel state"><view class="state-title">{{identityTitle}}</view><view class="error">{{identityError}}</view><button class="link" bindtap="enter">重试身份确认</button></view>
+  <view wx:elif="{{!ready}}" class="panel state"><view class="state-title">{{identity === 'expired' ? identityTitle : '登录后才能' + (editing ? '编辑' : '发布')}}</view><view wx:if="{{identityError}}" class="error">{{identityError}}</view><text class="muted">游客仍可浏览首页，登录后不会自动提交</text><button class="primary" bindtap="login">去登录</button><button class="link" bindtap="enter">重试身份确认</button></view>
 
   <block wx:else>
     <view wx:if="{{progress}}" class="upload-status"><text class="upload-dot"/><text>冲洗中 · {{progress}}</text></view>
