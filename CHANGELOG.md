@@ -612,3 +612,18 @@
 - 校验：`.venv/Scripts/python.exe -m ruff check backend tests`、`mypy backend`、`pytest tests --cov=album --cov-branch` 均通过（386 项，覆盖率97%）；`npm run lint`、`npm run typecheck`、`npm test` 均通过（210 项）；`node scripts/check-traceability.mjs .` 退出0，结构通过但 G5 未通过。
 - 边界：未启动真实浏览器，未按 D-025 在微信开发者工具或 iOS/Android 真机复验无障碍朗读与页面状态；20 客户端性能、课堂演示与独立 G5 仍未验证。工作树原有 `miniprogram/project.config.json` 修改未纳入本轮改动，未提交 Git commit。
 - 记录人：CodeBuddy，根据用户“第一轮定向修复”请求与实际执行输出记录。
+## 2026-12-10 变更 046 — 合并 PR #2：账号与权限模块用例、接口契约与验收清单
+
+- 类型：测试与文档入仓、一处测试导入适配；不修改业务代码、SPEC/AC、接口字段、依赖或验收口径。
+- 原因：团队 PR #2 为账号与权限模块补充可执行用例与接口契约/验收清单；此前公开仓库 `npm test` 无任何可运行用例，克隆后无法判断该模块覆盖情况。原提交编号 040 与仓库既有「2026-11-26 变更 040（实现层优化）」重号，合并时改为 046。
+- 内容：
+  - 新增 `tests/auth/`（`conftest.py`、`support.py`、`test_register.py`、`test_login.py`、`test_password.py`、`test_token.py`）：按 AC-01～AC-21、AC-143 组织，使用独立临时实例与可推进的受控时钟，验证 604799/604800 秒边界时不真实等待。
+  - 新增 `tests-node/auth.test.cjs`：18 条用例覆盖 `AuthManager` 的结构校验、代次防护、401/403 清态、过期本地判断与重新登录。
+  - 新增 `docs/api-auth.md`：五条接口的字段、错误码矩阵、凭据生命周期、校验顺序、撤销语义，以及与后台 Session 的对照。
+  - 新增 `docs/auth-acceptance.md`：小程序侧 18 条正反路径、环境记录模板与结果汇总，初始状态全部为未执行。
+  - `.gitignore`：改为 `/tests/*` 配 `!/tests/auth/`、`/tests-node/*` 配 `!/tests-node/auth.test.cjs`，其余测试、工具与证据仍只保留在本机。
+  - `README.md`：文档导航新增两条入口；仓库边界与 `npm test` 说明改为「只覆盖账号与权限模块」，其余需要本地资产的命令仍以明确错误退出。
+  - 合并适配：新增 `tests/auth/__init__.py`，并把该目录 5 处 `from support import …` 改为 `from auth.support import …`。原因：`tests/auth` 与 `tests/` 均无包标记时，pytest 会把 `tests/auth` 插入 `sys.path`，使既有 7 个测试模块的 `from conftest import …` 命中 `tests/auth/conftest.py` 而全部收集失败；用例内容与断言未改。
+- 校验：`.venv/Scripts/python.exe -m ruff check backend tests`、`mypy backend` 通过；`pytest tests --cov=album --cov-branch` 465 项通过、覆盖率97%（含新增 79 项，121.62s）；`npm run lint`、`npm run typecheck`、`npm test` 通过（228 项，含新增 18 项）；`node scripts/check-traceability.mjs .` 退出0，结构通过（163/163 覆盖、113 执行、50 未验证），G5 仍未通过。
+- 边界：公开仓库的测试只覆盖账号与权限模块，不代表完整套件；`docs/auth-acceptance.md` 的 18 条真机路径仍未执行；ACCEPTANCE 计数与 E 记录未因本次合并变化，G5 仍未通过。
+- 记录人：CodeBuddy，根据用户 2026-12-10 选择方案 B 的裁决与本轮实际执行输出记录。
