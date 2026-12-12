@@ -3,6 +3,7 @@ import { auth } from './auth';
 import { UPLOAD_TIMEOUT } from './config';
 import { effectiveMedia, emptyForm, failSubmission, formFields, formFromWork, replaceSelection } from './form';
 import { IdentityState, identityOutcome, identityView, shouldPromptLogin } from './identity';
+import { generateCaption } from './intelligence';
 import { confirmDiscard, selectTab, setLeaveGuard } from './leave';
 import { chooseMedia, makeCover, uploadMedia } from './media';
 import { buildMultipart } from './multipart';
@@ -18,24 +19,25 @@ interface EditorData {
   field: string; busy: boolean; progress: string; dirty: boolean; uncertain: boolean; mediaError: string;
   latest: ReturnType<typeof myCard<MyWorkCard>>[]; checking: boolean; latestChecked: boolean;
   identity: IdentityState; identityTitle: string; identityError: string;
+  aiBusy: boolean; aiStatus: string; aiError: string;
 }
 interface EditorMethods {
   id: number; loaded: boolean; prompted: boolean; generation: number; baseline: string;
   source(): Source; enter(): Promise<void>; syncForm(form: WorkForm): void; markDirty(): void; reset(): void;
   input(event: InputEvent): void; tagInputChange(event: InputEvent): void; addTag(): boolean; removeTag(event: TapEvent): void;
   dateChange(event: InputEvent): void; pickImages(): void; pickVideo(): void; pick(kind: 'image' | 'video'): Promise<void>;
-  cancelSelection(): void; preview(event: TapEvent): void; mediaFailed(): void; submit(): Promise<void>;
+  cancelSelection(): void; preview(event: TapEvent): void; mediaFailed(): void; aiGenerateCaption(): Promise<void>; submit(): Promise<void>;
   login(): void; checkResult(): Promise<void>; checkStatus(): Promise<void>; openResult(event: TapEvent): void;
 }
 export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Options<EditorData, EditorMethods> {
   return {
-    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '' },
+    data: { editing, form: emptyForm(), tagInput: '', count: 0, titleCount: 0, today: beijingToday(), previews: [], loading: true, ready: false, blocked: '', error: '', field: '', busy: false, progress: '', dirty: false, uncertain: false, mediaError: '', latest: [], checking: false, latestChecked: false, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '', aiBusy: false, aiStatus: '', aiError: '' },
     id: 0, loaded: false, prompted: false, generation: 0, baseline: '',
     onLoad(options) { this.id = editing ? workId(options.id) || 0 : 0; this.baseline = JSON.stringify(this.data.form); },
     onShow() {
       if (!editing) selectTab(this, 'publish');
       if (!editing) setLeaveGuard(async () => {
-        if (this.data.busy) { wx.showToast({ title: '请求处理中，请等待结果', icon: 'none' }); return false; }
+        if (this.data.busy || this.data.aiBusy) { wx.showToast({ title: '请求处理中，请等待结果', icon: 'none' }); return false; }
         if (!this.data.dirty) return true;
         if (!await confirmDiscard()) return false;
         this.reset(); return true;
@@ -78,7 +80,7 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
       this.setData({ dirty, error: '', field: '' });
       if (dirty) wx.enableAlertBeforeUnload({ message: '未提交的修改将丢失，确定离开？' }); else wx.disableAlertBeforeUnload();
     },
-    reset() { const form = emptyForm(); this.baseline = JSON.stringify(form); this.syncForm(form); this.setData({ dirty: false, tagInput: '', error: '', field: '', progress: '', uncertain: false, latest: [], latestChecked: false, mediaError: '' }); wx.disableAlertBeforeUnload(); },
+    reset() { const form = emptyForm(); this.baseline = JSON.stringify(form); this.syncForm(form); this.setData({ dirty: false, tagInput: '', error: '', field: '', progress: '', uncertain: false, latest: [], latestChecked: false, mediaError: '', aiBusy: false, aiStatus: '', aiError: '' }); wx.disableAlertBeforeUnload(); },
     input(event) { if (this.data.busy) return; const field = event.currentTarget.dataset.field as 'title' | 'content'; if (!['title', 'content'].includes(field)) return; this.syncForm({ ...this.data.form, [field]: event.detail.value }); this.markDirty(); },
     tagInputChange(event) { if (this.data.busy) return; this.setData({ tagInput: event.detail.value }); this.markDirty(); },
     addTag() {
@@ -91,17 +93,71 @@ export function createEditorPage(editing: boolean): WechatMiniprogram.Page.Optio
     dateChange(event) { if (this.data.busy) return; this.syncForm({ ...this.data.form, activity_date: event.detail.value }); this.markDirty(); },
     pickImages() { void this.pick('image'); }, pickVideo() { void this.pick('video'); },
     async pick(kind) {
-      if (this.data.busy) return;
+      if (this.data.busy || this.data.aiBusy) return;
       this.setData({ busy: true, error: '', progress: '选择媒体' });
       try { const files = await chooseMedia(kind); if (files) { this.syncForm(replaceSelection(this.data.form, files)); this.markDirty(); this.setData({ mediaError: '' }); } }
       catch (error) { this.setData({ error: errorMessage(error), field: 'files' }); }
       finally { this.setData({ busy: false, progress: '' }); }
     },
-    cancelSelection() { if (this.data.busy) return; this.syncForm(replaceSelection(this.data.form, [])); this.markDirty(); },
+    cancelSelection() { if (this.data.busy || this.data.aiBusy) return; this.syncForm(replaceSelection(this.data.form, [])); this.markDirty(); },
     preview(event) { const urls = this.data.previews.filter(file => file.kind === 'image').map(file => file.url); if (urls.length) wx.previewImage({ current: event.currentTarget.dataset.value || urls[0], urls }); },
     mediaFailed() { this.setData({ mediaError: '预览加载失败。新文件可重新选择；已保存媒体可刷新状态核对。' }); },
+    async aiGenerateCaption() {
+      if (this.data.busy || this.data.aiBusy || !this.data.ready) return;
+      const generation = this.generation;
+      const hadCredential = auth.hasCredential();
+      this.setData({ aiBusy: true, aiStatus: '', aiError: '' });
+      try {
+        const user = await auth.confirm();
+        if (generation !== this.generation) return;
+        if (!user) {
+          const view = identityOutcome(hadCredential);
+          this.setData({ ...view, ready: false });
+          goLogin(this.source());
+          return;
+        }
+        const form = this.data.form;
+        const firstFile = form.files[0];
+        const hint = trimText(form.title) || trimText(form.content);
+        const payload: { media_keys?: string[]; hint?: string; activity_date?: string } = {
+          activity_date: form.activity_date
+        };
+        if (hint) payload.hint = hint;
+        if (firstFile && firstFile.kind === 'image') {
+          const key = await uploadMedia(firstFile);
+          if (generation !== this.generation) return;
+          payload.media_keys = [key];
+        }
+        const result = await generateCaption(payload, { source: this.source() });
+        if (generation !== this.generation) return;
+        const currentForm = this.data.form;
+        const rawTitle = trimText(result.title || '');
+        const rawContent = trimText(result.content || '');
+        const nextTitle = rawTitle ? Array.from(rawTitle).slice(0, 50).join('') : currentForm.title;
+        const nextContent = rawContent ? Array.from(rawContent).slice(0, 2000).join('') : currentForm.content;
+        const cleanedTags = normalizeTags(Array.isArray(result.tags) ? result.tags : [])
+          .filter(tag => codePoints(tag) >= 1 && codePoints(tag) <= 10)
+          .slice(0, 5);
+        const nextTags = cleanedTags.length ? cleanedTags : currentForm.tags;
+        this.syncForm({ ...currentForm, title: nextTitle, content: nextContent, tags: nextTags });
+        this.markDirty();
+        this.setData({
+          aiStatus: result.engine === 'llm' ? '已由大模型生成' : '已按校园场景智能生成，可自由修改',
+          aiError: ''
+        });
+      } catch (error) {
+        if (generation !== this.generation) return;
+        if (error instanceof ApiError && error.status === 401) {
+          this.setData({ ...identityOutcome(true), ready: false, aiError: errorMessage(error) });
+        } else {
+          this.setData({ aiError: errorMessage(error) });
+        }
+      } finally {
+        if (generation === this.generation) this.setData({ aiBusy: false });
+      }
+    },
     async submit() {
-      if (this.data.busy || !this.data.ready) return;
+      if (this.data.busy || this.data.aiBusy || !this.data.ready) return;
       if (trimText(this.data.tagInput) && !this.addTag()) return;
       const issue = validateWork(this.data.form); if (issue) { this.setData({ error: issue.message, field: issue.field }); return; }
       const hadCredential = auth.hasCredential();

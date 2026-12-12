@@ -4,7 +4,9 @@
     <view class="row between masthead-row">
       <view class="grow">
         <view class="wordmark serif">校园影集</view>
-        <view class="masthead-sub">{{date ? date + ' · ' : ''}}共 {{total}} 份校园记录</view>
+        <view wx:if="{{searchActive}}" class="masthead-sub">AI 搜图 · 找到 {{total}} 份相关记录</view>
+        <view wx:elif="{{feedMode === 'recommended'}}" class="masthead-sub">{{feedAuthMode === 'personalized' ? '智能体个性推荐' : '校园精选推荐'}} · 共 {{total}} 份记录</view>
+        <view wx:else class="masthead-sub">{{date ? date + ' · ' : ''}}共 {{total}} 份校园记录</view>
       </view>
       <button wx:if="{{!username}}" class="link masthead-login" bindtap="login">登录</button>
       <text wx:else class="user-name">{{username}}</text>
@@ -14,12 +16,116 @@
   <view class="rule-thin"></view>
 
   <view class="pills">
+    <view class="pill {{feedMode === 'latest' && !searchActive ? 'on' : ''}}" data-value="latest" bindtap="switchFeedMode">最新</view>
+    <view class="pill caramel {{feedMode === 'recommended' && !searchActive ? 'on' : ''}}" data-value="recommended" bindtap="switchFeedMode">✦ 为你推荐</view>
+    <view class="pill caramel {{showSearch || searchActive ? 'on' : ''}}" bindtap="toggleSearch">AI 搜图</view>
+    <view class="pill {{showAlbums ? 'on' : ''}}" bindtap="toggleAlbums">回忆册</view>
     <picker mode="date" value="{{date}}" bindchange="chooseDate"><view class="pill {{date ? 'on' : ''}}">{{date || '全部日期'}}<text class="caret"/></view></picker>
     <view class="pill {{selectedTags.length ? 'on' : ''}}" bindtap="toggleTags">标签{{selectedTags.length ? ' · ' + selectedTags.length : ''}}<text class="caret"/></view>
     <view class="pill ghost" bindtap="toggleView">{{view === 'reel' ? '列表' : '翻页'}}</view>
   </view>
 
-  <scroll-view wx:if="{{date || selectedTags.length}}" scroll-x class="chips"><view class="row chips-row"><view wx:if="{{date}}" class="chip-button" bindtap="clearDate">{{date}} ×</view><view wx:for="{{selectedTags}}" wx:key="*this" class="chip-button" data-value="{{item}}" bindtap="removeTag">{{item}} ×</view><view class="chips-clear" bindtap="clearFilters">清空筛选</view></view></scroll-view>
+  <view wx:if="{{showSearch || searchActive}}" class="panel ai-search-panel">
+    <view class="ai-search-row">
+      <input class="grow ai-search-input" value="{{searchQuery}}" maxlength="100" confirm-type="search" bindinput="searchInput" bindconfirm="runAiSearch" disabled="{{searchLoading}}" placeholder="试试：上周校运会和校园跑的照片"/>
+      <button class="ai-search-btn" loading="{{searchLoading}}" disabled="{{searchLoading}}" bindtap="runAiSearch">搜索</button>
+    </view>
+    <view wx:if="{{!searchActive && !searchQuery}}" class="ai-search-hints">
+      <view wx:for="{{searchHints}}" wx:key="*this" class="ai-hint-chip" data-value="{{item}}" bindtap="useSearchHint">{{item}}</view>
+    </view>
+    <view wx:if="{{searchError}}" class="error spaced-sm">{{searchError}}</view>
+    <view wx:if="{{searchActive && searchParsed}}" class="ai-parsed-strip">
+      <view class="row between ai-parsed-head">
+        <text class="stamp">{{searchEngine === 'llm' ? '大模型语义理解' : '校园语义解析'}}</text>
+        <button class="link ai-exit-btn" bindtap="exitAiSearch">返回全部</button>
+      </view>
+      <view class="ai-parsed-text">{{searchParsed.explanation}}</view>
+      <view wx:if="{{searchDateLabel || searchParsed.tag_groups.length || searchExpandedTags.length}}" class="row wrap ai-parsed-tags">
+        <text wx:if="{{searchDateLabel}}" class="chip">日期 {{searchDateLabel}}</text>
+        <text wx:for="{{searchParsed.tag_groups}}" wx:key="*this" class="chip ai-group-chip">组 · {{item}}</text>
+        <text wx:for="{{searchExpandedTags}}" wx:key="*this" class="chip">#{{item}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{showAlbums}}" class="panel albums-panel">
+    <view class="row between albums-head">
+      <view class="grow">
+        <view class="section-title albums-title">校园活动回忆册</view>
+        <view class="muted albums-sub">按智能体语义标签组自动整理的校园时光</view>
+      </view>
+      <view class="row albums-actions">
+        <button class="link albums-link" disabled="{{albumsLoading}}" bindtap="loadAlbums">刷新</button>
+        <button class="link albums-link" bindtap="toggleAlbums">收起</button>
+      </view>
+    </view>
+    <view wx:if="{{albumsLoading}}" class="loading">正在整理校园回忆册…</view>
+    <view wx:elif="{{albumsError}}" class="error-box"><text>{{albumsError}}</text><button class="spaced" bindtap="loadAlbums">重试加载</button></view>
+    <view wx:elif="{{!albums.length}}" class="muted">暂无可整理的校园活动回忆册</view>
+    <view wx:else class="albums-list">
+      <view wx:for="{{albums}}" wx:key="slug" class="album-card">
+        <view class="album-top">
+          <view class="album-cover-box">
+            <image wx:if="{{item.cover}}" class="album-cover" src="{{item.cover}}" mode="aspectFill" lazy-load/>
+            <view wx:else class="album-cover-empty serif">{{item.name}}</view>
+            <text class="album-count">{{item.countText}}</text>
+          </view>
+          <view class="album-info grow">
+            <view class="album-name serif">{{item.name}}</view>
+            <view class="album-meta">{{item.date_range}} · {{item.ratingText}}</view>
+            <view class="album-summary">{{item.summary}}</view>
+            <view wx:if="{{item.tags.length}}" class="row wrap album-tags">
+              <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="chip">#{{tag}}</text>
+            </view>
+          </view>
+        </view>
+        <scroll-view wx:if="{{item.works.length}}" scroll-x class="album-works">
+          <view class="album-works-row">
+            <view wx:for="{{item.works}}" wx:for-item="work" wx:key="id" class="album-work" data-id="{{work.id}}" bindtap="open">
+              <image wx:if="{{work.cover}}" class="album-work-thumb" src="{{work.cover}}" mode="aspectFill" lazy-load/>
+              <view wx:else class="album-work-empty">{{work.media_kind === 'video' ? '▷ 视频' : '文字'}}</view>
+              <view class="album-work-title">{{work.label}}</view>
+              <view class="album-work-date">{{work.activity_date}}</view>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{feedMode === 'recommended' && !searchActive}}" class="panel profile-card">
+    <view class="row between profile-head" bindtap="toggleProfile">
+      <view class="row profile-title-row grow">
+        <text class="stamp">✦ 智能体画像</text>
+        <text class="profile-persona serif">{{profile ? profile.persona_label : '校园访客精选'}}</text>
+      </view>
+      <text class="profile-toggle">{{profileOpen ? '收起' : '展开'}}</text>
+    </view>
+    <view wx:if="{{profileOpen}}" class="profile-body">
+      <view class="profile-summary">{{profile ? profile.summary : '登录后智能体将基于你的发布、评分与评论挖掘兴趣特征，并通过语义标签组跨标签推送校园记录。'}}</view>
+      <view wx:if="{{profile && profile.patterns.length}}" class="profile-patterns">
+        <text class="profile-sub-label">兴趣模式</text>
+        <view class="row wrap profile-pattern-list">
+          <text wx:for="{{profile.patterns}}" wx:key="*this" class="chip">{{item}}</text>
+        </view>
+      </view>
+      <view wx:if="{{displayGroups.length}}" class="profile-groups">
+        <text class="profile-sub-label">语义标签组</text>
+        <view wx:for="{{displayGroups}}" wx:key="name" class="profile-group-row">
+          <text class="profile-group-name">{{item.name}}</text>
+          <text class="profile-group-tags">{{item.tagsText}}</text>
+        </view>
+      </view>
+      <view wx:if="{{profileError}}" class="error spaced-sm">{{profileError}}</view>
+      <view class="row between profile-foot">
+        <text class="muted profile-mode-note">{{feedAuthMode === 'personalized' ? '已按个人画像跨标签推送' : '当前为游客精选视图'}}</text>
+        <button wx:if="{{username}}" class="profile-refresh-btn" loading="{{profileRefreshing}}" disabled="{{profileRefreshing}}" bindtap="onRefreshProfile">刷新画像</button>
+        <button wx:else class="link profile-login-btn" bindtap="login">登录开启专属推荐</button>
+      </view>
+    </view>
+  </view>
+
+  <scroll-view wx:if="{{(date || selectedTags.length) && feedMode === 'latest' && !searchActive}}" scroll-x class="chips"><view class="row chips-row"><view wx:if="{{date}}" class="chip-button" bindtap="clearDate">{{date}} ×</view><view wx:for="{{selectedTags}}" wx:key="*this" class="chip-button" data-value="{{item}}" bindtap="removeTag">{{item}} ×</view><view class="chips-clear" bindtap="clearFilters">清空筛选</view></view></scroll-view>
 
   <view wx:if="{{showTags}}" class="panel tag-picker">
     <view class="muted">多选标签 · 作品须同时包含所有所选标签</view>
@@ -31,7 +137,12 @@
   </view>
 
   <block wx:if="{{loading && !list.length}}"><view class="frame reel-skeleton"><view class="skeleton reel-shot"/><view class="skeleton skeleton-line"/><view class="skeleton skeleton-line skeleton-short"/></view></block>
-  <view wx:elif="{{!list.length && !error}}" class="panel state"><view class="state-title">{{date ? '该日期暂无作品' : selectedTags.length ? '暂无匹配作品' : '这本相册还没有照片'}}</view><text class="muted">{{date || selectedTags.length ? '试试清空筛选，看看其他校园记录' : '第一份校园记录，等你来发布'}}</text><button wx:if="{{date || selectedTags.length}}" bindtap="clearFilters">清空筛选</button></view>
+  <view wx:elif="{{!list.length && !error}}" class="panel state">
+    <view class="state-title">{{searchActive ? '暂无匹配的校园记录' : feedMode === 'recommended' ? '暂时没有可推荐的作品' : date ? '该日期暂无作品' : selectedTags.length ? '暂无匹配作品' : '这本相册还没有照片'}}</view>
+    <text class="muted">{{searchActive ? '试试换个时间或活动关键词，或返回浏览全部校园记录' : feedMode === 'recommended' ? '多浏览、评分或发布作品后，智能体会为你发现更多同频记录' : date || selectedTags.length ? '试试清空筛选，看看其他校园记录' : '第一份校园记录，等你来发布'}}</text>
+    <button wx:if="{{searchActive}}" bindtap="exitAiSearch">返回全部</button>
+    <button wx:elif="{{date || selectedTags.length}}" bindtap="clearFilters">清空筛选</button>
+  </view>
 
   <block wx:elif="{{view === 'reel'}}">
     <swiper class="reel" current="{{current}}" bindchange="swipe" duration="260">
@@ -46,6 +157,10 @@
             <view class="frame-cap">
               <view class="frame-title serif">{{item.label}}</view>
               <view class="frame-meta">{{item.user.username}} · 活动日期 {{item.activity_date}}</view>
+              <view wx:if="{{item.push_reason}}" class="push-reason">
+                <text class="push-badge">{{item.pushBadge || '✦ 推送理由'}}</text>
+                <text class="push-text">{{item.push_reason}}</text>
+              </view>
               <view class="row between frame-foot"><text class="rating">{{item.ratingText}}</text><text class="frame-more">翻到详情 ›</text></view>
             </view>
           </view>
@@ -58,7 +173,7 @@
     </view>
   </block>
 
-  <block wx:else><view wx:for="{{list}}" wx:key="id" class="panel work-card"><view data-id="{{item.id}}" bindtap="open"><view class="cover"><image wx:if="{{item.cover && !mediaFailures[item.id]}}" src="{{item.cover}}" mode="aspectFill" lazy-load data-id="{{item.id}}" binderror="imageError"/><view wx:else class="cover-placeholder"><text>{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频作品' : '文字作品'}}</text><button wx:if="{{mediaFailures[item.id]}}" class="link" data-id="{{item.id}}" catchtap="retryImage">重试封面</button></view></view><view class="card-title"><text>{{item.label}}</text></view><view class="card-meta"><text>{{item.user.username}} · 活动日期 {{item.activity_date}}</text></view><view class="row between spaced"><text class="rating">{{item.ratingText}}</text><text class="muted">查看详情 ›</text></view></view></view></block>
+  <block wx:else><view wx:for="{{list}}" wx:key="id" class="panel work-card"><view data-id="{{item.id}}" bindtap="open"><view class="cover"><image wx:if="{{item.cover && !mediaFailures[item.id]}}" src="{{item.cover}}" mode="aspectFill" lazy-load data-id="{{item.id}}" binderror="imageError"/><view wx:else class="cover-placeholder"><text>{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频作品' : '文字作品'}}</text><button wx:if="{{mediaFailures[item.id]}}" class="link" data-id="{{item.id}}" catchtap="retryImage">重试封面</button></view></view><view class="card-title"><text>{{item.label}}</text></view><view class="card-meta"><text>{{item.user.username}} · 活动日期 {{item.activity_date}}</text></view><view wx:if="{{item.push_reason}}" class="push-reason push-reason-card"><text class="push-badge">{{item.pushBadge || '✦ 推送理由'}}</text><text class="push-text">{{item.push_reason}}</text></view><view class="row between spaced"><text class="rating">{{item.ratingText}}</text><text class="muted">查看详情 ›</text></view></view></view></block>
 
   <view wx:if="{{error}}" class="error-box"><text>{{error}}</text><button class="spaced" bindtap="retry">重试加载</button></view><view wx:elif="{{loading && list.length}}" class="footer">正在加载更多…</view><view wx:elif="{{done && list.length}}" class="footer">已显示全部 {{total}} 条作品</view>
 </view>

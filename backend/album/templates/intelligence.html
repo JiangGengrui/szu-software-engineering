@@ -1,0 +1,298 @@
+{% extends 'base.html' %}
+{% block title %}智能体画像 · 校园影集{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin_insights.css') }}">
+  <script src="{{ url_for('static', filename='admin_insights.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="section-kicker">模式挖掘 × 大模型智能体</p>
+    <h1>智能体用户画像与语义标签聚类看板</h1>
+    <p class="muted">基于用户—作品—标签加权二部图挖掘频繁兴趣模式，由语义标签 Agent 聚合同义活动标签，驱动跨标签精准推荐。</p>
+  </div>
+  <span class="count-label">语义标签组 <strong>{{ overview.tag_groups|length }}</strong> 组 · 画像 <strong>{{ overview.profiles|length }}</strong> 人</span>
+</div>
+
+<section class="panel engine-bar" aria-label="智能体引擎状态与触发控制">
+  <div class="engine-bar-info">
+    <div class="engine-status-row">
+      <span class="status-dot {{ 'dot-online' if overview.llm_configured else 'dot-fallback' }}" aria-hidden="true"></span>
+      {% if overview.llm_configured %}
+        <strong>LLM API 已配置</strong>
+        <span class="engine-pill engine-llm">大模型语义推理就绪</span>
+      {% else %}
+        <strong>离线语义降级模式</strong>
+        <span class="engine-pill engine-fallback">配置环境变量 LLM_API_KEY 即可启用大模型</span>
+      {% endif %}
+    </div>
+    <p class="muted engine-meta">
+      {% if overview.latest_run %}
+        最近执行：{{ overview.latest_run.created_at }}（引擎：{{ '大模型 · llm' if overview.latest_run.engine == 'llm' else '离线语义聚类 · fallback' }}）
+        {% if overview.latest_run.summary %} · {{ overview.latest_run.summary }}{% endif %}
+      {% else %}
+        尚未执行智能体分析任务，点击右侧按钮立即启动 4 步可观测分析流水线。
+      {% endif %}
+    </p>
+  </div>
+  <form method="post" action="{{ url_for('admin_insights.intelligence_run') }}" class="engine-run-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="primary">运行智能体分析（模式挖掘 + 语义标签聚类）</button>
+    <p class="submit-status" role="status"></p>
+  </form>
+</section>
+
+<section class="panel" aria-label="Agent 语义标签分组">
+  <div class="panel-heading">
+    <div>
+      <h2>1. Agent 语义标签分组（Tag Groups）</h2>
+      <p>将「校运会 / 运动会 / 校园跑」等语义相近标签归入同一标签组，打破字面精确匹配限制</p>
+    </div>
+    <span class="muted small-meta">共 {{ overview.tag_groups|length }} 个语义分组</span>
+  </div>
+  <div class="panel-body">
+    {% if overview.tag_groups %}
+      <div class="tag-group-grid">
+        {% for group in overview.tag_groups %}
+          <article class="tag-group-card">
+            <div class="tag-group-head">
+              <h3>{{ group.name }}</h3>
+              <span class="engine-pill {{ 'engine-llm' if group.source == 'llm' else 'engine-fallback' }}">
+                {{ 'LLM 聚类' if group.source == 'llm' else '语义聚类' }}
+              </span>
+            </div>
+            <div class="chips group-chips">
+              {% for tag in group.tags %}
+                <span class="chip chip-semantic">{{ tag }}</span>
+              {% else %}
+                <span class="muted">暂无成员标签</span>
+              {% endfor %}
+            </div>
+            <p class="group-desc">{{ group.description or '基于校园活动语义与标签共现关系自动归组。' }}</p>
+            <div class="group-foot muted">
+              <span>包含 {{ group.tags|length }} 个标签</span>
+              {% if group.work_count is not none %}<span>关联 {{ group.work_count }} 篇作品</span>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty compact-empty">
+        <h3>尚未生成语义标签组</h3>
+        <p>请点击上方「运行智能体分析」按钮，自动挖掘标签共现并构建语义标签分组。</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel" aria-label="模式挖掘结果">
+  <div class="panel-heading">
+    <div>
+      <h2>2. 基于模式挖掘（Pattern Mining）的频繁标签模式与关联规则</h2>
+      <p>加权兴趣矩阵（发布 3.0 / 高分评分 2.0+ / 评论 1.5）提取高频标签项集及 Support · Confidence · Lift 关联规则</p>
+    </div>
+    <span class="muted small-meta">{{ overview.patterns|length }} 个频繁模式 · {{ overview.association_rules|length }} 条关联规则</span>
+  </div>
+
+  <div class="panel-body">
+    <h3 class="sub-section-title">频繁标签项集（Frequent Tagsets）</h3>
+    {% if overview.patterns %}
+      <div class="pattern-strip">
+        {% for pattern in overview.patterns[:12] %}
+          <div class="pattern-pill">
+            <span class="pattern-tags">{{ pattern.tags | join(' + ') }}</span>
+            <span class="pattern-meta number">支持度 {{ "%.1f"|format(pattern.support * 100) }}%（{{ pattern.count }}）</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted empty-inline">暂无高频标签项集，请先运行智能体分析或补充带标签的校园作品。</p>
+    {% endif %}
+
+    <h3 class="sub-section-title rules-title">标签关联规则表（Association Rules）</h3>
+  </div>
+
+  {% if overview.association_rules %}
+    <table class="insights-table rules-table">
+      <thead>
+        <tr>
+          <th scope="col">前件标签（Antecedent）</th>
+          <th scope="col">推导后件（Consequent）</th>
+          <th scope="col">支持度（Support）</th>
+          <th scope="col">置信度（Confidence）</th>
+          <th scope="col">提升度（Lift）</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in overview.association_rules %}
+          <tr>
+            <td data-label="前件标签">
+              <div class="chips">{% for tag in rule.antecedent %}<span class="chip">{{ tag }}</span>{% endfor %}</div>
+            </td>
+            <td data-label="推导后件">
+              <div class="chips">
+                <span class="rule-arrow" aria-hidden="true">→</span>
+                {% for tag in rule.consequent %}<span class="chip chip-semantic">{{ tag }}</span>{% endfor %}
+              </div>
+            </td>
+            <td data-label="支持度" class="number">{{ "%.3f"|format(rule.support) }}</td>
+            <td data-label="置信度" class="number">{{ "%.1f"|format(rule.confidence * 100) }}%</td>
+            <td data-label="提升度" class="number">
+              <span class="lift-badge {{ 'lift-strong' if rule.lift >= 1.2 else '' }}">{{ "%.2f"|format(rule.lift) }}×</span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="panel-body">
+      <p class="muted empty-inline">暂无达到阈值的多标签关联规则；当作品包含多标签组合后将自动展示支持度、置信度与提升度。</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="panel" aria-label="用户画像与智能推送预览">
+  <div class="panel-heading">
+    <div>
+      <h2>3. 用户画像与智能推送预览</h2>
+      <p>展示每位活跃同学的原始高频兴趣标签、智能体扩展标签组及 Top 3 推荐作品推送理由</p>
+    </div>
+    <span class="muted small-meta">共 {{ overview.profiles|length }} 位活跃用户</span>
+  </div>
+  <div class="panel-body">
+    {% if overview.profiles %}
+      <div class="profile-grid">
+        {% for profile in overview.profiles %}
+          <article class="profile-card">
+            <header class="profile-head">
+              <div class="profile-identity">
+                <span class="avatar-mark" aria-hidden="true">{{ profile.initial }}</span>
+                <div>
+                  <h3>{{ profile.username }}</h3>
+                  <span class="persona-badge">{{ profile.persona_label }}</span>
+                </div>
+              </div>
+              <span class="engine-pill {{ 'engine-llm' if profile.source == 'llm' else 'engine-fallback' }}">
+                {{ '大模型画像' if profile.source == 'llm' else '语义规则画像' }}
+              </span>
+            </header>
+
+            {% if profile.summary %}
+              <p class="profile-summary">{{ profile.summary }}</p>
+            {% endif %}
+
+            <div class="tag-compare">
+              <div class="compare-box">
+                <h4>原始高频标签</h4>
+                <div class="chips">
+                  {% for item in profile.top_tags %}
+                    <span class="chip">{{ item.tag }}{% if item.weight %} <small>{{ "%.2f"|format(item.weight) }}</small>{% endif %}</span>
+                  {% else %}
+                    <span class="muted">暂无行为标签</span>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="compare-box compare-expanded">
+                <h4>智能体扩展标签组</h4>
+                {% if profile.tag_groups %}
+                  <div class="expanded-group-list">
+                    {% for grp in profile.tag_groups %}
+                      <div class="expanded-group-row">
+                        <strong class="expanded-group-name">{{ grp.group }}</strong>
+                        <div class="chips">
+                          {% for tag in grp.tags %}<span class="chip chip-semantic">{{ tag }}</span>{% endfor %}
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <span class="muted">尚未关联语义标签组</span>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="push-preview">
+              <h4>Top 3 智能推送作品预览</h4>
+              {% if profile.recommendations %}
+                <ol class="push-list">
+                  {% for work in profile.recommendations %}
+                    <li class="push-item">
+                      <div class="push-item-top">
+                        <strong>#{{ work.id }} {{ work.title }}</strong>
+                        <div class="push-badges">
+                          {% if work.semantic_expanded %}
+                            <span class="badge semantic-badge">跨标签语义召回</span>
+                          {% else %}
+                            <span class="badge active">直接兴趣匹配</span>
+                          {% endif %}
+                          <span class="score-pill number">匹配分 {{ "%.2f"|format(work.match_score) }}</span>
+                        </div>
+                      </div>
+                      <div class="push-meta-row">
+                        {% if work.activity_date %}<span class="muted">{{ work.activity_date }}</span>{% endif %}
+                        <div class="chips">
+                          {% for tag in work.tags %}<span class="chip">{{ tag }}</span>{% endfor %}
+                        </div>
+                      </div>
+                      <p class="push-reason">{{ work.push_reason }}</p>
+                    </li>
+                  {% endfor %}
+                </ol>
+              {% else %}
+                <p class="muted empty-inline">暂无可向该用户推送的其他可见作品。</p>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty compact-empty">
+        <h3>暂无用户画像数据</h3>
+        <p>请点击页面顶部「运行智能体分析」按钮生成活跃同学的画像与智能推送预览。</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel" aria-label="Agent 推理执行轨迹">
+  <div class="panel-heading">
+    <div>
+      <h2>4. Agent 推理执行轨迹（Step-by-step Trace）</h2>
+      <p>全流程可观测审计日志：模式挖掘 → 语义标签分组 → 用户画像合成 → 持久化审计</p>
+    </div>
+    {% if overview.latest_run %}
+      <span class="muted small-meta">Run #{{ overview.latest_run.id }} · {{ overview.latest_run.created_at }}</span>
+    {% endif %}
+  </div>
+  <div class="panel-body">
+    {% if overview.latest_run and overview.latest_run.trace %}
+      <ol class="trace-timeline">
+        {% for step in overview.latest_run.trace %}
+          <li class="trace-step">
+            <div class="trace-index number">{{ step.index }}</div>
+            <div class="trace-content">
+              <div class="trace-head">
+                <h3>{{ step.title }}</h3>
+                <span class="badge active">{{ step.status }}</span>
+              </div>
+              {% if step.detail %}<p class="trace-detail">{{ step.detail }}</p>{% endif %}
+              {% if step.metrics %}
+                <div class="chips trace-metrics">
+                  {% for metric in step.metrics %}<span class="chip">{{ metric }}</span>{% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <div class="empty compact-empty">
+        <h3>暂无智能体运行轨迹</h3>
+        <p>执行一次智能体分析后，此处将完整呈现 4 个推理阶段的状态与产出指标。</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<p class="footnote">智能体运行结果持久化至本地 SQLite，并同步服务小程序端「为你推荐」「AI 搜图」与「校园回忆册」。</p>
+{% endblock %}

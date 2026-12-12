@@ -5,13 +5,14 @@
   <title>{% block title %}校园影集 · 管理后台{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
   <script src="{{ url_for('static', filename='admin.js') }}" defer></script>
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
 <header class="topbar">
   <a class="brand" href="{{ url_for('admin.users') }}"><span class="brand-mark" aria-hidden="true">校</span><span>校园影集<small>管理后台</small></span></a>
   {% if g.admin %}
-  <nav aria-label="后台导航"><a class="{{ 'current' if active == 'users' else '' }}" href="{{ url_for('admin.users') }}">用户管理</a><a class="{{ 'current' if active == 'works' else '' }}" href="{{ url_for('admin.works') }}">作品管理</a></nav>
+  <nav aria-label="后台导航"><a class="{{ 'current' if active == 'users' else '' }}" href="{{ url_for('admin.users') }}">用户管理</a><a class="{{ 'current' if active == 'works' else '' }}" href="{{ url_for('admin.works') }}">作品管理</a><a class="{{ 'current' if active == 'analytics' else '' }}" href="{{ url_for('admin_insights.analytics_page') }}">数据大屏</a><a class="{{ 'current' if active == 'intelligence' else '' }}" href="{{ url_for('admin_insights.intelligence_page') }}">智能体画像</a></nav>
   <div class="account"><span>管理员 · {{ g.admin.username }}</span><form method="post" action="{{ url_for('admin.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="top-button" type="submit">退出登录</button></form></div>
   {% else %}<span class="header-note">记录校园 · 留住美好</span>{% endif %}
 </header>

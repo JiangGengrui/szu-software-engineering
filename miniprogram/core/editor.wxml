@@ -24,6 +24,18 @@
     <view wx:if="{{mediaError}}" class="error">{{mediaError}}</view>
     <text wx:if="{{field === 'files'}}" class="field-error">{{error}}</text>
 
+    <view class="ai-bar spaced">
+      <view class="row between ai-bar-row">
+        <view class="grow ai-bar-copy">
+          <view class="ai-bar-title">✦ AI 看图配文与推荐标签</view>
+          <view class="ai-bar-hint">{{form.files.length && form.files[0].kind === 'image' ? '基于首张图片与活动日期智能生成标题、正文和标签' : '根据现有提示词与活动日期智能生成校园文案'}}</view>
+        </view>
+        <button class="ai-bar-btn" loading="{{aiBusy}}" disabled="{{busy || aiBusy}}" bindtap="aiGenerateCaption">{{aiBusy ? '生成中' : '一键生成'}}</button>
+      </view>
+      <view wx:if="{{aiStatus}}" class="ai-bar-status">✦ {{aiStatus}}</view>
+      <view wx:if="{{aiError}}" class="error ai-bar-error">{{aiError}}</view>
+    </view>
+
     <view class="field titled spaced"><text class="label">标题（可选）</text><input value="{{form.title}}" maxlength="-1" data-field="title" bindinput="input" disabled="{{busy}}" placeholder="给这段校园记忆起个名字"/><view class="count">{{titleCount}} / 50</view><text wx:if="{{field === 'title'}}" class="field-error">{{error}}</text></view>
 
     <view class="field titled"><text class="label">正文</text><textarea class="paper-input" value="{{form.content}}" maxlength="-1" data-field="content" bindinput="input" disabled="{{busy}}" placeholder="分享活动、现场与心情；有图片/视频时可不填正文"/><view class="count">{{count}} / 2000（按Unicode码点）</view><text wx:if="{{field === 'content'}}" class="field-error">{{error}}</text></view>
@@ -33,7 +45,7 @@
     <view class="field titled"><text class="label">活动日期</text><picker mode="date" value="{{form.activity_date}}" end="{{today}}" disabled="{{busy}}" bindchange="dateChange"><view class="date-field"><text class="serif">{{form.activity_date}}</text><text class="date-caret">选择</text></view></picker><view class="hint">以北京时间今天为上限，与作品发布时间不同</view><text wx:if="{{field === 'activity_date'}}" class="field-error">{{error}}</text></view>
 
     <view wx:if="{{error}}" class="error-box">{{error}}</view>
-    <button class="primary full submit" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{busy ? '处理中，请勿重复提交' : editing ? '保存修改' : '发布作品'}}</button>
+    <button class="primary full submit" loading="{{busy}}" disabled="{{busy || aiBusy}}" bindtap="submit">{{busy ? '处理中，请勿重复提交' : editing ? '保存修改' : '发布作品'}}</button>
     <view class="hint editor-note">正文或媒体至少一项。未提交内容仅留在当前页面内存，不创建持久草稿。</view>
     <button wx:if="{{error || uncertain}}" class="link" loading="{{checking}}" disabled="{{busy || checking}}" bindtap="checkResult">先查询我的最新作品，核对提交结果</button>
 

@@ -17,3 +17,15 @@ export interface WorkForm { title: string; content: string; tags: string[]; acti
 export interface Envelope<T> { code: number; message: string; data: T }
 export type InputEvent = WechatMiniprogram.CustomEvent<{ value: string }>;
 export type TapEvent = WechatMiniprogram.CustomEvent<Record<string, never>, Record<string, never>, { id?: number; value?: string; index?: number; score?: number; field?: string }>;
+
+export interface TagGroupSummary { id: number; name: string; tags: string[]; description: string; source: string }
+export interface WeightedTag { tag: string; weight: number }
+export interface WeightedGroup { group: string; tags: string[]; weight: number }
+export interface UserProfileView { user_id?: number; persona_label: string; summary: string; top_tags: WeightedTag[]; tag_groups: WeightedGroup[]; patterns: string[]; source: string; updated_at: string }
+export interface RecommendedWorkCard extends WorkCard { push_reason: string; match_score: number; matched_group: string | null; matched_tags: string[]; semantic_expanded: boolean }
+export interface IntelligenceFeedResult { mode: 'personalized' | 'guest'; profile: UserProfileView | null; tag_groups: TagGroupSummary[]; list: RecommendedWorkCard[]; total: number }
+export interface AiCaptionResult { title: string; content: string; tags: string[]; engine: 'llm' | 'fallback' }
+export interface AiSearchParsed { date_from: string | null; date_to: string | null; tags: string[]; expanded_tags: string[]; tag_groups: string[]; media_kind: string | null; keywords: string[]; explanation: string }
+export interface AiSearchResult { query: string; engine: 'llm' | 'fallback'; parsed: AiSearchParsed; list: WorkCard[]; total: number }
+export interface MemoryAlbum { slug: string; name: string; tags: string[]; work_count: number; date_range: string; rating_avg: number | null; cover_url: string | null; summary: string; works: WorkCard[] }
+export interface MemoryAlbumsResult { albums: MemoryAlbum[] }

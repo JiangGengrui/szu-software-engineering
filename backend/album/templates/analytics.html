@@ -1,0 +1,281 @@
+{% extends 'base.html' %}
+{% block title %}数据大屏 · 校园影集{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin_insights.css') }}">
+  <script src="{{ url_for('static', filename='admin_insights.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="section-kicker">校园活跃度与内容洞察</p>
+    <h1>校园活跃度与内容洞察大屏</h1>
+    <p class="muted">实时掌握校园用户参与度、作品趋势、评分分布、AI 活动小结与 DFA 敏感词风控状态。</p>
+  </div>
+  <span class="count-label">可见作品 <strong>{{ stats.kpis.visible_works }}</strong> / 总计 {{ stats.kpis.total_works }}</span>
+</div>
+
+<section class="kpi-grid" aria-label="核心运行指标">
+  <article class="kpi-card kpi-blue">
+    <p class="kpi-label">总用户 / 活跃用户</p>
+    <p class="kpi-value number">{{ stats.kpis.total_users }} <small>/ {{ stats.kpis.active_users }}</small></p>
+    <p class="kpi-sub">已禁用账号 {{ stats.kpis.disabled_users }} 位</p>
+  </article>
+  <article class="kpi-card kpi-green">
+    <p class="kpi-label">可见作品 / 已下架</p>
+    <p class="kpi-value number">{{ stats.kpis.visible_works }} <small>/ {{ stats.kpis.removed_works }}</small></p>
+    <p class="kpi-sub">平台累计沉淀作品 {{ stats.kpis.total_works }} 条</p>
+  </article>
+  <article class="kpi-card kpi-indigo">
+    <p class="kpi-label">校园互动评论</p>
+    <p class="kpi-value number">{{ stats.kpis.total_comments }}</p>
+    <p class="kpi-sub">覆盖全部历史与可见作品讨论</p>
+  </article>
+  <article class="kpi-card kpi-amber">
+    <p class="kpi-label">评分均值 / 总评分数</p>
+    <p class="kpi-value number">{% if stats.kpis.avg_rating is not none %}{{ "%.2f"|format(stats.kpis.avg_rating) }}{% else %}—{% endif %} <small>/ {{ stats.kpis.total_ratings }}</small></p>
+    <p class="kpi-sub">五星满分制 · 剔除重复评分</p>
+  </article>
+  <article class="kpi-card kpi-teal">
+    <p class="kpi-label">活动标签 / 语义组</p>
+    <p class="kpi-value number">{{ stats.kpis.tag_count }} <small>/ {{ stats.kpis.tag_group_count }}</small></p>
+    <p class="kpi-sub"><a href="{{ url_for('admin_insights.intelligence_page') }}">前往智能体标签聚类看板 →</a></p>
+  </article>
+</section>
+
+<section class="panel summary-panel" aria-label="AI 校园活动周报小结">
+  <div class="panel-heading summary-heading">
+    <div>
+      <h2>AI 校园活动周报小结</h2>
+      <p>结合近 14 天活跃数据与热门活动标签自动提炼运营简报</p>
+    </div>
+    <div class="summary-actions">
+      {% if stats.latest_weekly_summary %}
+        <span class="engine-pill {{ 'engine-llm' if stats.latest_weekly_summary.engine == 'llm' else 'engine-fallback' }}">
+          {{ '大模型生成' if stats.latest_weekly_summary.engine == 'llm' else '规则引擎生成' }} · {{ stats.latest_weekly_summary.created_at }}
+        </span>
+      {% else %}
+        <span class="engine-pill engine-idle">尚未生成本周小结</span>
+      {% endif %}
+      <form method="post" action="{{ url_for('admin_insights.analytics_summary') }}" class="inline-action-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="primary">生成本周校园活动小结</button>
+        <p class="submit-status" role="status"></p>
+      </form>
+    </div>
+  </div>
+  <div class="panel-body">
+    {% if stats.latest_weekly_summary %}
+      <div class="ai-summary-box">{{ stats.latest_weekly_summary.summary }}</div>
+    {% else %}
+      <div class="ai-summary-box ai-summary-empty">点击右上角「生成本周校园活动小结」，系统将自动汇总近 14 天活跃趋势、热门活动标签与高分创作表现，形成可直接汇报的校园运营小结。</div>
+    {% endif %}
+  </div>
+</section>
+
+<script type="application/json" id="analytics-data">{{ stats_json | safe }}</script>
+
+<section class="chart-grid" aria-label="数据可视化图表">
+  <article class="panel chart-card">
+    <div class="panel-heading">
+      <div>
+        <h2>近 14 天校园活跃趋势</h2>
+        <p>每日作品发布、评论互动与评分变化</p>
+      </div>
+      <div class="chart-legend" aria-hidden="true">
+        <span><i class="swatch swatch-blue"></i>作品</span>
+        <span><i class="swatch swatch-green"></i>评论</span>
+        <span><i class="swatch swatch-amber"></i>评分</span>
+      </div>
+    </div>
+    <div class="chart-stage" id="chart-daily-trend" role="img" aria-label="近 14 天校园活跃趋势图">
+      <p class="chart-fallback">正在渲染活跃趋势图…</p>
+    </div>
+  </article>
+
+  <article class="panel chart-card">
+    <div class="panel-heading">
+      <div>
+        <h2>热门活动标签排行</h2>
+        <p>按可见作品关联次数统计 Top 10 标签</p>
+      </div>
+      <span class="muted small-meta">纯矢量 SVG 排行</span>
+    </div>
+    <div class="chart-stage" id="chart-top-tags" role="img" aria-label="热门活动标签排行条形图">
+      <p class="chart-fallback">正在渲染标签排行图…</p>
+    </div>
+  </article>
+
+  <article class="panel chart-card">
+    <div class="panel-heading">
+      <div>
+        <h2>作品评分分布（1–5 星）</h2>
+        <p>全站可见作品各星级评分数量分布</p>
+      </div>
+      <span class="muted small-meta">累计 {{ stats.kpis.total_ratings }} 条评分</span>
+    </div>
+    <div class="chart-stage" id="chart-rating-dist" role="img" aria-label="作品评分分布柱状图">
+      <p class="chart-fallback">正在渲染评分分布图…</p>
+    </div>
+  </article>
+
+  <article class="panel chart-card">
+    <div class="panel-heading">
+      <div>
+        <h2>媒体类型结构占比</h2>
+        <p>图片作品、视频作品与纯文字记录分布</p>
+      </div>
+      <span class="muted small-meta">可见作品结构</span>
+    </div>
+    <div class="chart-stage" id="chart-media-breakdown" role="img" aria-label="媒体类型结构环形图">
+      <p class="chart-fallback">正在渲染媒体占比图…</p>
+    </div>
+  </article>
+</section>
+
+<section class="ops-grid" aria-label="创作者榜单与敏感词风控">
+  <article class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>活跃创作者排行</h2>
+        <p>按可见作品发布数量排序 Top 8</p>
+      </div>
+      <a class="button secondary compact-btn" href="{{ url_for('admin.users') }}">管理全部用户</a>
+    </div>
+    {% if stats.top_creators %}
+      <table class="insights-table creators-table">
+        <thead>
+          <tr>
+            <th scope="col">排名</th>
+            <th scope="col">用户名</th>
+            <th scope="col">可见作品</th>
+            <th scope="col">平均评分</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for creator in stats.top_creators %}
+            <tr>
+              <td data-label="排名" class="number">
+                <span class="rank-pill {{ 'rank-top' if loop.index <= 3 else '' }}">{{ loop.index }}</span>
+              </td>
+              <td data-label="用户名" class="strong">{{ creator.username }}</td>
+              <td data-label="可见作品" class="number">{{ creator.work_count }} 篇</td>
+              <td data-label="平均评分" class="number">
+                {% if creator.avg_rating is not none %}
+                  <span class="score-badge">★ {{ "%.2f"|format(creator.avg_rating) }}</span>
+                {% else %}
+                  <span class="muted">暂无评分</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty compact-empty">
+        <h3>暂无活跃创作者记录</h3>
+        <p>发布可见作品后，此处将自动统计校园创作者榜单。</p>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2>DFA 敏感词风控与实时检测</h2>
+        <p>O(n) 确定有穷自动机过滤 · 支持空格与标点变体识别</p>
+      </div>
+      <span class="engine-pill engine-llm">内置 {{ default_words_count }} 词 + 自定义 {{ sensitive_words|length }} 词</span>
+    </div>
+
+    <div class="panel-body dfa-section">
+      <div class="dfa-tester" id="dfa-tester">
+        <label class="dfa-label" for="dfa-input">实时敏感词过滤演练（调用 <code>POST /api/ai/check-text</code>）</label>
+        <textarea id="dfa-input" class="dfa-textarea" rows="3" placeholder="输入文本实时检测，例如：周末操场校园跑打卡，警惕刷单诈骗或赌 博、违.禁.品等违规信息">{% if test_result %}{{ test_result.text }}{% endif %}</textarea>
+        <div class="dfa-actions">
+          <button type="button" class="primary compact-btn" id="dfa-check-btn">实时检测文本</button>
+          <button type="button" class="secondary compact-btn" id="dfa-sample-btn">填入绕过变体示例</button>
+        </div>
+        <div id="dfa-result" class="dfa-result{% if not test_result %} is-hidden{% endif %}" aria-live="polite">
+          {% if test_result %}
+            <div class="dfa-result-head">
+              <span class="badge {{ 'active' if test_result.clean else 'alert-badge' }}">
+                {{ '检测通过 · 未命中敏感词' if test_result.clean else '拦截命中 · 共 ' ~ test_result.hits|length ~ ' 项' }}
+              </span>
+              {% if test_result.hits %}
+                <div class="chips">
+                  {% for hit in test_result.hits %}<span class="chip chip-danger">{{ hit }}</span>{% endfor %}
+                </div>
+              {% endif %}
+            </div>
+            <p class="dfa-masked-text">{{ test_result.masked }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <details class="builtin-words-box">
+        <summary>查看内置基础防护词库（{{ default_words_count }} 词，始终启用）</summary>
+        <div class="chips builtin-chips">
+          {% for word in default_words %}<span class="chip">{{ word }}</span>{% endfor %}
+        </div>
+      </details>
+
+      <div class="sensitive-manage">
+        <h3>自定义敏感词词库管理</h3>
+        <form method="post" action="{{ url_for('admin_insights.sensitive_add') }}" class="sensitive-add-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field">
+            <label for="sensitive-word">新增词条</label>
+            <input id="sensitive-word" name="word" maxlength="40" required placeholder="输入敏感词（1—40字）">
+          </div>
+          <div class="field short-category">
+            <label for="sensitive-category">分类</label>
+            <select id="sensitive-category" name="category">
+              <option value="custom">自定义违规</option>
+              <option value="spam">广告引流</option>
+              <option value="safety">校园安全</option>
+              <option value="abuse">不友善言论</option>
+            </select>
+          </div>
+          <div class="filter-actions sensitive-submit">
+            <button type="submit" class="primary compact-btn">加入词库</button>
+            <p class="submit-status" role="status"></p>
+          </div>
+        </form>
+
+        {% if sensitive_words %}
+          <table class="insights-table sensitive-table">
+            <thead>
+              <tr>
+                <th scope="col">词条</th>
+                <th scope="col">分类</th>
+                <th scope="col">添加时间（UTC）</th>
+                <th scope="col">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in sensitive_words %}
+                <tr>
+                  <td data-label="词条" class="strong">{{ item.word }}</td>
+                  <td data-label="分类"><span class="chip">{{ item.category_label }}</span></td>
+                  <td data-label="添加时间（UTC）" class="muted number">{{ item.created_at }}</td>
+                  <td data-label="操作">
+                    <form method="post" action="{{ url_for('admin_insights.sensitive_delete', word_id=item.id) }}" data-confirm="确认从自定义 DFA 词库删除「{{ item.word }}」？">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="danger compact-btn">删除</button>
+                      <p class="submit-status" role="status"></p>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="muted empty-inline">当前暂无自定义词条；系统已默认启用 {{ default_words_count }} 个基础校园安全敏感词。</p>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+</section>
+
+<p class="footnote">所有可视化图表均基于本机零外链纯 SVG 实时绘制，严格遵守管理后台 Content-Security-Policy 策略。</p>
+{% endblock %}
