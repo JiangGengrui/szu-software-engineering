@@ -10,10 +10,10 @@ from flask import Flask, Response, g, request
 from sqlalchemy import event
 from werkzeug.exceptions import BadRequest, HTTPException, RequestEntityTooLarge
 
-from . import admin, auth, interaction, media, work
+from . import admin, admin_insights, ai_assistant, auth, intelligence, interaction, media, work
 from .common import WRITE_LOCK, BusinessError, error_json
 from .models import Base, db
-from .seed import init_demo_command
+from .seed import init_demo_command, init_intelligence_demo_command
 
 
 def _configure_sqlite(engine: Any) -> None:
@@ -69,6 +69,11 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
         SESSION_COOKIE_NAME="album_admin",
         SEED_ADMIN_PASSWORD=os.environ.get("SEED_ADMIN_PASSWORD"),
         SEED_USER_PASSWORD=os.environ.get("SEED_USER_PASSWORD"),
+        LLM_API_KEY=os.environ.get("LLM_API_KEY", ""),
+        LLM_BASE_URL=os.environ.get("LLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
+        LLM_MODEL=os.environ.get("LLM_MODEL", "glm-4-flash"),
+        LLM_VISION_MODEL=os.environ.get("LLM_VISION_MODEL", "glm-4v-flash"),
+        LLM_TIMEOUT=float(os.environ.get("LLM_TIMEOUT", "12.0")),
         DEBUG=False,
     )
     app.config.update(supplied)
@@ -93,9 +98,19 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
             _upgrade_schema()
         app.extensions["dummy_password_hash"] = auth.hash_password(secrets.token_urlsafe(20))
         media.cleanup_orphans()
-    for blueprint in (auth.bp, work.bp, interaction.bp, media.bp, admin.bp):
+    for blueprint in (
+        auth.bp,
+        work.bp,
+        interaction.bp,
+        media.bp,
+        admin.bp,
+        intelligence.bp,
+        ai_assistant.bp,
+        admin_insights.bp,
+    ):
         app.register_blueprint(blueprint)
     app.cli.add_command(init_demo_command)
+    app.cli.add_command(init_intelligence_demo_command)
     app.jinja_env.globals["csrf_token"] = auth.csrf_token
     # Suppress the development server's raw URL log, which includes user-supplied queries.
     logging.getLogger("werkzeug").disabled = True

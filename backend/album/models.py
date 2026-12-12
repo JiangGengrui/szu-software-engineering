@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -119,3 +120,51 @@ class Rating(Base):
     score: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TagGroup(Base):
+    __tablename__ = "tag_groups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(30), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(20), default="fallback")
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TagGroupMember(Base):
+    __tablename__ = "tag_group_members"
+    group_id: Mapped[int] = mapped_column(ForeignKey("tag_groups.id"), primary_key=True)
+    tag_id: Mapped[int] = mapped_column(ForeignKey("tags.id"), primary_key=True)
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+
+
+class UserProfile(Base):
+    __tablename__ = "user_profiles"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    persona_label: Mapped[str] = mapped_column(String(40), default="校园探索者")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    top_tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    tag_groups_json: Mapped[str] = mapped_column(Text, default="[]")
+    patterns_json: Mapped[str] = mapped_column(Text, default="[]")
+    source: Mapped[str] = mapped_column(String(20), default="fallback")
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    engine: Mapped[str] = mapped_column(String(20), default="fallback")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    trace_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SensitiveWord(Base):
+    __tablename__ = "sensitive_words"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    word: Mapped[str] = mapped_column(String(40), unique=True)
+    category: Mapped[str] = mapped_column(String(20), default="custom")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
