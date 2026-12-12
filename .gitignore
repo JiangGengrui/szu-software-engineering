@@ -28,8 +28,10 @@ miniprogram/**/*.js
 # 账号与权限模块的用例随仓库提交；其余测试、工具与证据仍只保留在本机
 /tests/*
 !/tests/auth/
+!/tests/intelligence/
 /tests-node/*
 !/tests-node/auth.test.cjs
+!/tests-node/intelligence.test.cjs
 /scripts/
 /checklists/
 /templates/
