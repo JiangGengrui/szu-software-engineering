@@ -37,13 +37,14 @@ export function recommendedCard(work: RecommendedWorkCard) {
   const pushReason = typeof work.push_reason === 'string' ? work.push_reason.trim() : '';
   const matchedGroup = work.matched_group || null;
   const semanticExpanded = Boolean(work.semantic_expanded);
-  const pushBadge = semanticExpanded && matchedGroup
-    ? `✦ 语义扩展 · ${matchedGroup}`
-    : matchedGroup
-      ? `✦ ${matchedGroup}`
-      : pushReason
-        ? '✦ 推送理由'
-        : '✦ 校园精选';
+  const pushBadge =
+    semanticExpanded && matchedGroup
+      ? `✦ 语义扩展 · ${matchedGroup}`
+      : matchedGroup
+        ? `✦ ${matchedGroup}`
+        : pushReason
+          ? '✦ 推送理由'
+          : '✦ 校园精选';
   return {
     ...base,
     push_reason: pushReason,
@@ -57,9 +58,10 @@ export function recommendedCard(work: RecommendedWorkCard) {
 
 export function albumView(album: MemoryAlbum) {
   const works = Array.isArray(album.works) ? album.works.map(publicCard) : [];
-  const ratingText = album.rating_avg !== null && Number.isFinite(album.rating_avg)
-    ? `${album.rating_avg.toFixed(1)}分`
-    : '暂无评分';
+  const ratingText =
+    album.rating_avg !== null && Number.isFinite(album.rating_avg)
+      ? `${album.rating_avg.toFixed(1)}分`
+      : '暂无评分';
   return {
     ...album,
     cover: mediaUrl(album.cover_url),
@@ -73,7 +75,9 @@ function canRedirect(): boolean {
   return typeof getCurrentPages === 'function';
 }
 
-export async function fetchIntelligenceFeed(authenticated: boolean): Promise<IntelligenceFeedResult> {
+export async function fetchIntelligenceFeed(
+  authenticated: boolean
+): Promise<IntelligenceFeedResult> {
   const token = authenticated ? auth.token() : undefined;
   try {
     return await send<IntelligenceFeedResult>('/api/intelligence/feed', token ? { token } : {});
@@ -85,7 +89,9 @@ export async function fetchIntelligenceFeed(authenticated: boolean): Promise<Int
   }
 }
 
-export function refreshProfile(options: ProtectedCallOptions = {}): Promise<{ profile: UserProfileView }> {
+export function refreshProfile(
+  options: ProtectedCallOptions = {}
+): Promise<{ profile: UserProfileView }> {
   return api<{ profile: UserProfileView }>('/api/intelligence/profile/refresh', {
     method: 'POST',
     protected: true,
@@ -120,7 +126,9 @@ export function socialCard(work: SocialWorkCard) {
     author_relation: work.author_relation,
     relation_label: work.relation_label || (isFriend ? '互关好友' : '已关注'),
     pushBadge: isFriend ? '⇄ 互关好友' : '✓ 已关注',
-    push_reason: isFriend ? '来自你的互关好友，第一时间同步 TA 的校园记录' : '来自你关注的校园创作者，互关即可成为好友'
+    push_reason: isFriend
+      ? '来自你的互关好友，第一时间同步 TA 的校园记录'
+      : '来自你关注的校园创作者，互关即可成为好友'
   };
 }
 
@@ -130,7 +138,10 @@ export async function fetchSocialFeed(
 ): Promise<SocialFeedResult> {
   const token = authenticated ? auth.token() : undefined;
   try {
-    return await send<SocialFeedResult>(`/api/social/feed?scope=${scope}&page=1&page_size=20`, token ? { token } : {});
+    return await send<SocialFeedResult>(
+      `/api/social/feed?scope=${scope}&page=1&page_size=20`,
+      token ? { token } : {}
+    );
   } catch (error) {
     if (token && error instanceof ApiError && error.status === 401 && auth.ownsToken(token)) {
       auth.clear();
@@ -148,7 +159,10 @@ export function fetchSocialSummary(options: ProtectedCallOptions = {}): Promise<
   });
 }
 
-export async function fetchUserRelation(userId: number, authenticated: boolean): Promise<UserRelation> {
+export async function fetchUserRelation(
+  userId: number,
+  authenticated: boolean
+): Promise<UserRelation> {
   const token = authenticated ? auth.token() : undefined;
   try {
     return await send<UserRelation>(`/api/users/${userId}/relation`, token ? { token } : {});
@@ -160,7 +174,10 @@ export async function fetchUserRelation(userId: number, authenticated: boolean):
   }
 }
 
-export function followUser(userId: number, options: ProtectedCallOptions = {}): Promise<UserRelation> {
+export function followUser(
+  userId: number,
+  options: ProtectedCallOptions = {}
+): Promise<UserRelation> {
   return api<UserRelation>(`/api/users/${userId}/follow`, {
     method: 'POST',
     protected: true,
@@ -170,7 +187,10 @@ export function followUser(userId: number, options: ProtectedCallOptions = {}): 
   });
 }
 
-export function unfollowUser(userId: number, options: ProtectedCallOptions = {}): Promise<UserRelation> {
+export function unfollowUser(
+  userId: number,
+  options: ProtectedCallOptions = {}
+): Promise<UserRelation> {
   return api<UserRelation>(`/api/users/${userId}/follow`, {
     method: 'DELETE',
     protected: true,

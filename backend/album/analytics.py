@@ -8,7 +8,19 @@ from sqlalchemy import func, select
 
 from .common import iso, now, today, transaction
 from .llm import chat_text, llm_configured
-from .models import AgentRun, Comment, Media, Rating, Tag, TagGroup, User, Work, WorkTag, db
+from .models import (
+    AgentRun,
+    Comment,
+    Media,
+    Rating,
+    Tag,
+    TagGroup,
+    User,
+    UserFollow,
+    Work,
+    WorkTag,
+    db,
+)
 from .work import average
 
 
@@ -53,6 +65,34 @@ def collect_dashboard_stats(days: int = 14) -> dict[str, Any]:
     tag_count = int(db.session.scalar(select(func.count(Tag.id))) or 0)
     tag_group_count = int(db.session.scalar(select(func.count(TagGroup.id))) or 0)
 
+    active_student_ids = set(
+        db.session.scalars(select(User.id).where(User.role == "user", User.status == "active"))
+    )
+    follow_edges = {
+        (int(follower_id), int(followee_id))
+        for follower_id, followee_id in db.session.execute(
+            select(UserFollow.follower_id, UserFollow.followee_id)
+        )
+        if int(follower_id) in active_student_ids and int(followee_id) in active_student_ids
+    }
+    mutual_friend_pairs = len(
+        {(min(a, b), max(a, b)) for a, b in follow_edges if (b, a) in follow_edges}
+    )
+    video_stream_count = int(
+        db.session.scalar(
+            select(func.count(Media.id))
+            .join(Work, Media.work_id == Work.id)
+            .join(User, Work.user_id == User.id)
+            .where(
+                Media.kind == "video",
+                Media.active.is_(True),
+                Work.status == "visible",
+                User.status == "active",
+            )
+        )
+        or 0
+    )
+
     kpis: dict[str, Any] = {
         "total_users": total_users,
         "active_users": active_users,
@@ -65,6 +105,9 @@ def collect_dashboard_stats(days: int = 14) -> dict[str, Any]:
         "avg_rating": avg_rating,
         "tag_count": tag_count,
         "tag_group_count": tag_group_count,
+        "total_follows": len(follow_edges),
+        "mutual_friend_pairs": mutual_friend_pairs,
+        "video_stream_count": video_stream_count,
     }
 
     # Daily trend in Beijing time over the requested window.

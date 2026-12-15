@@ -40,6 +40,11 @@
     <p class="kpi-value number">{{ stats.kpis.tag_count }} <small>/ {{ stats.kpis.tag_group_count }}</small></p>
     <p class="kpi-sub"><a href="{{ url_for('admin_insights.intelligence_page') }}">前往智能体标签聚类看板 →</a></p>
   </article>
+  <article class="kpi-card kpi-blue">
+    <p class="kpi-label">互关好友 / 关注关系</p>
+    <p class="kpi-value number">{{ stats.kpis.mutual_friend_pairs }} <small>对 / {{ stats.kpis.total_follows }} 次</small></p>
+    <p class="kpi-sub">支持 HTTP 206 视频流 {{ stats.kpis.video_stream_count }} 段</p>
+  </article>
 </section>
 
 <section class="panel summary-panel" aria-label="AI 校园活动周报小结">

@@ -32,9 +32,19 @@ import {
 
 type PublicCard = ReturnType<typeof publicCard>;
 type RecommendedCard = ReturnType<typeof recommendedCard>;
-type HomeCard = PublicCard & Partial<Pick<RecommendedCard, 'push_reason' | 'matched_group' | 'matched_tags' | 'semantic_expanded' | 'pushBadge'>>;
+type HomeCard = PublicCard &
+  Partial<
+    Pick<
+      RecommendedCard,
+      'push_reason' | 'matched_group' | 'matched_tags' | 'semantic_expanded' | 'pushBadge'
+    >
+  >;
 type AlbumCard = ReturnType<typeof albumView>;
-interface TagGroupDisplay { name: string; tagsText: string; description: string }
+interface TagGroupDisplay {
+  name: string;
+  tagsText: string;
+  description: string;
+}
 
 Page({
   data: {
@@ -59,6 +69,7 @@ Page({
     feedAuthMode: 'guest' as 'personalized' | 'guest',
     socialScope: 'all' as 'all' | 'friends',
     socialSummary: null as SocialSummary | null,
+    socialOpen: false,
     profile: null as UserProfileView | null,
     profileOpen: true,
     profileRefreshing: false,
@@ -79,27 +90,37 @@ Page({
     albumsLoading: false,
     albumsError: ''
   },
-  pager: new Pager<WorkCard>(10),
+  pager: null as Pager<WorkCard> | null,
   recommendedWorks: [] as RecommendedWorkCard[],
   socialWorks: [] as SocialWorkCard[],
   searchWorks: [] as WorkCard[],
   feedSeq: 0,
   searchSeq: 0,
+  getPager(): Pager<WorkCard> {
+    if (!this.pager) this.pager = new Pager<WorkCard>(10);
+    return this.pager;
+  },
+  onLoad() {
+    this.pager = new Pager<WorkCard>(10);
+  },
   onShow() {
     selectTab(this, 'home');
     if (!this.data.searchActive) {
       if (this.data.feedMode === 'recommended') void this.loadRecommended();
       else if (this.data.feedMode === 'friends') void this.loadFriends();
-      else if (this.pager.list.length) void this.softRefresh();
+      else if (this.getPager().list.length) void this.softRefresh();
       else this.refresh();
     }
     void this.loadTags();
-    void auth.confirm().then(user => this.setData({ username: user?.username || '' })).catch(() => this.setData({ username: '' }));
+    void auth
+      .confirm()
+      .then(user => this.setData({ username: user?.username || '' }))
+      .catch(() => this.setData({ username: '' }));
   },
   onUnload() {
     this.feedSeq++;
     this.searchSeq++;
-    this.pager.reset();
+    this.getPager().reset();
   },
   onPullDownRefresh() {
     if (this.data.searchActive) {
@@ -114,7 +135,7 @@ Page({
       void this.loadFriends().finally(() => wx.stopPullDownRefresh());
       return;
     }
-    if (this.pager.list.length) void this.softRefresh();
+    if (this.getPager().list.length) void this.softRefresh();
     else this.refresh();
   },
   onReachBottom() {
@@ -122,18 +143,19 @@ Page({
   },
   sync() {
     if (this.data.searchActive || this.data.feedMode !== 'latest') return;
+    const pager = this.getPager();
     const resolved = this.data.resolvedCovers;
-    const list: HomeCard[] = this.pager.list.map(work => {
+    const list: HomeCard[] = pager.list.map(work => {
       const card = publicCard(work);
       return resolved[work.id] ? { ...card, cover: resolved[work.id] } : card;
     });
     this.setData({
       list,
       current: Math.min(this.data.current, Math.max(list.length - 1, 0)),
-      total: this.pager.total,
-      loading: this.pager.loading,
-      error: this.pager.error,
-      done: this.pager.done
+      total: pager.total,
+      loading: pager.loading,
+      error: pager.error,
+      done: pager.done
     });
   },
   syncRecommended() {
@@ -188,40 +210,64 @@ Page({
     else this.sync();
   },
   refresh() {
-    this.pager.reset();
+    this.getPager().reset();
     this.setData({ mediaFailures: {}, resolvedCovers: {} });
     this.sync();
     void this.loadMore();
   },
   async softRefresh() {
-    const ticket = this.pager.reload();
-    if (!ticket) { wx.stopPullDownRefresh(); return; }
+    const pager = this.getPager();
+    const ticket = pager.reload();
+    if (!ticket) {
+      wx.stopPullDownRefresh();
+      return;
+    }
     this.sync();
     try {
-      this.pager.resolve(ticket, await api<PageResult<WorkCard>>('/api/works?' + listQuery(this.data.date, this.data.selectedTags, 1)));
+      pager.resolve(
+        ticket,
+        await api<PageResult<WorkCard>>(
+          '/api/works?' + listQuery(this.data.date, this.data.selectedTags, 1)
+        )
+      );
     } catch (error) {
-      this.pager.reject(ticket, errorMessage(error));
+      pager.reject(ticket, errorMessage(error));
     } finally {
       this.sync();
       wx.stopPullDownRefresh();
     }
   },
   retry() {
-    if (this.data.searchActive) { void this.runAiSearch(); return; }
-    if (this.data.feedMode === 'recommended') { void this.loadRecommended(); return; }
-    if (this.data.feedMode === 'friends') { void this.loadFriends(); return; }
-    if (this.pager.list.length) void this.softRefresh();
+    if (this.data.searchActive) {
+      void this.runAiSearch();
+      return;
+    }
+    if (this.data.feedMode === 'recommended') {
+      void this.loadRecommended();
+      return;
+    }
+    if (this.data.feedMode === 'friends') {
+      void this.loadFriends();
+      return;
+    }
+    if (this.getPager().list.length) void this.softRefresh();
     else this.refresh();
   },
   async loadMore() {
     if (this.data.feedMode !== 'latest' || this.data.searchActive) return;
-    const ticket = this.pager.begin();
+    const pager = this.getPager();
+    const ticket = pager.begin();
     if (!ticket) return;
     this.sync();
     try {
-      this.pager.resolve(ticket, await api<PageResult<WorkCard>>('/api/works?' + listQuery(this.data.date, this.data.selectedTags, ticket.page)));
+      pager.resolve(
+        ticket,
+        await api<PageResult<WorkCard>>(
+          '/api/works?' + listQuery(this.data.date, this.data.selectedTags, ticket.page)
+        )
+      );
     } catch (error) {
-      this.pager.reject(ticket, errorMessage(error));
+      pager.reject(ticket, errorMessage(error));
     } finally {
       this.sync();
       wx.stopPullDownRefresh();
@@ -231,7 +277,9 @@ Page({
     this.setData({ tagLoading: true, tagError: '' });
     try {
       const tags = await api<Tag[]>('/api/tags');
-      this.setData({ tags: tags.map(tag => ({ ...tag, checked: this.data.selectedTags.includes(tag.name) })) });
+      this.setData({
+        tags: tags.map(tag => ({ ...tag, checked: this.data.selectedTags.includes(tag.name) }))
+      });
     } catch (error) {
       this.setData({ tagError: errorMessage(error) });
     } finally {
@@ -259,11 +307,14 @@ Page({
       void this.loadRecommended();
     } else if (mode === 'friends') {
       void this.loadFriends();
-    } else if (this.pager.list.length) {
+    } else if (this.getPager().list.length) {
       this.sync();
     } else {
       this.refresh();
     }
+  },
+  toggleSocial() {
+    this.setData({ socialOpen: !this.data.socialOpen });
   },
   switchSocialScope(event: TapEvent) {
     const scope = event.currentTarget.dataset.value === 'friends' ? 'friends' : 'all';
@@ -278,10 +329,12 @@ Page({
     this.setData({ loading: true, error: '' });
     try {
       const user = await auth.confirm().catch(() => null);
-      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive)
+        return;
       this.setData({ username: user?.username || '' });
       const result = await fetchSocialFeed(Boolean(user), this.data.socialScope);
-      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive)
+        return;
       this.socialWorks = result.list || [];
       const resolved = this.data.resolvedCovers;
       const list: HomeCard[] = this.socialWorks.map(work => {
@@ -298,7 +351,8 @@ Page({
         done: true
       });
     } catch (error) {
-      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive)
+        return;
       if (error instanceof ApiError && error.status === 401) {
         this.setData({ username: '', socialSummary: null });
       }
@@ -310,10 +364,12 @@ Page({
     this.setData({ loading: true, error: '', profileError: '' });
     try {
       const user = await auth.confirm().catch(() => null);
-      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive)
+        return;
       this.setData({ username: user?.username || '' });
       const result = await fetchIntelligenceFeed(Boolean(user));
-      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive)
+        return;
       const descByName: Record<string, string> = {};
       for (const group of result.tag_groups || []) {
         descByName[group.name] = group.description || '';
@@ -321,15 +377,15 @@ Page({
       const profileGroups = result.profile?.tag_groups || [];
       const displayGroups: TagGroupDisplay[] = profileGroups.length
         ? profileGroups.map(group => ({
-          name: group.group,
-          tagsText: group.tags.join(' · '),
-          description: descByName[group.group] || ''
-        }))
+            name: group.group,
+            tagsText: group.tags.join(' · '),
+            description: descByName[group.group] || ''
+          }))
         : (result.tag_groups || []).map(group => ({
-          name: group.name,
-          tagsText: group.tags.join(' · '),
-          description: group.description || ''
-        }));
+            name: group.name,
+            tagsText: group.tags.join(' · '),
+            description: group.description || ''
+          }));
       this.recommendedWorks = result.list || [];
       const resolved = this.data.resolvedCovers;
       const list: HomeCard[] = this.recommendedWorks.map(work => {
@@ -348,7 +404,8 @@ Page({
         done: true
       });
     } catch (error) {
-      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive) return;
+      if (seq !== this.feedSeq || this.data.feedMode !== 'recommended' || this.data.searchActive)
+        return;
       if (error instanceof ApiError && error.status === 401) {
         this.setData({ username: '' });
       }
@@ -402,19 +459,30 @@ Page({
       return;
     }
     const seq = ++this.searchSeq;
-    this.setData({ searchQuery: normalized, searchLoading: true, searchError: '', loading: true, error: '' });
+    this.setData({
+      searchQuery: normalized,
+      searchLoading: true,
+      searchError: '',
+      loading: true,
+      error: ''
+    });
     try {
       const result = await searchByNaturalLanguage(normalized);
       if (seq !== this.searchSeq) return;
       const parsed = result.parsed;
-      const expanded = Array.from(new Set([...(parsed.expanded_tags || []), ...(parsed.tags || [])]));
-      const searchDateLabel = parsed.date_from && parsed.date_to
-        ? (parsed.date_from === parsed.date_to ? parsed.date_from : `${parsed.date_from} ~ ${parsed.date_to}`)
-        : parsed.date_from
-          ? `${parsed.date_from} 起`
-          : parsed.date_to
-            ? `截至 ${parsed.date_to}`
-            : '';
+      const expanded = Array.from(
+        new Set([...(parsed.expanded_tags || []), ...(parsed.tags || [])])
+      );
+      const searchDateLabel =
+        parsed.date_from && parsed.date_to
+          ? parsed.date_from === parsed.date_to
+            ? parsed.date_from
+            : `${parsed.date_from} ~ ${parsed.date_to}`
+          : parsed.date_from
+            ? `${parsed.date_from} 起`
+            : parsed.date_to
+              ? `截至 ${parsed.date_to}`
+              : '';
       this.searchWorks = result.list || [];
       const resolved = this.data.resolvedCovers;
       const list: HomeCard[] = this.searchWorks.map(work => {
@@ -460,7 +528,7 @@ Page({
     } else if (this.data.feedMode === 'friends') {
       if (this.socialWorks.length) this.syncFriends();
       else void this.loadFriends();
-    } else if (this.pager.list.length) {
+    } else if (this.getPager().list.length) {
       this.sync();
     } else {
       this.refresh();
@@ -491,7 +559,12 @@ Page({
   },
   chooseDate(event: InputEvent) {
     this.searchSeq++;
-    this.setData({ date: event.detail.value, feedMode: 'latest', searchActive: false, showAlbums: false });
+    this.setData({
+      date: event.detail.value,
+      feedMode: 'latest',
+      searchActive: false,
+      showAlbums: false
+    });
     this.refresh();
   },
   clearDate() {
@@ -530,7 +603,10 @@ Page({
   },
   removeTag(event: TapEvent) {
     const names = this.data.selectedTags.filter(tag => tag !== event.currentTarget.dataset.value);
-    this.setData({ selectedTags: names, tags: this.data.tags.map(tag => ({ ...tag, checked: names.includes(tag.name) })) });
+    this.setData({
+      selectedTags: names,
+      tags: this.data.tags.map(tag => ({ ...tag, checked: names.includes(tag.name) }))
+    });
     this.refresh();
   },
   toggleView() {
@@ -538,8 +614,15 @@ Page({
   },
   swipe(event: WechatMiniprogram.CustomEvent<{ current: number }>) {
     const current = event.detail.current;
+    const pager = this.getPager();
     this.setData({ current });
-    if (this.data.feedMode === 'latest' && !this.data.searchActive && current >= this.pager.list.length - 2 && !this.pager.done && !this.pager.loading) {
+    if (
+      this.data.feedMode === 'latest' &&
+      !this.data.searchActive &&
+      current >= pager.list.length - 2 &&
+      !pager.done &&
+      !pager.loading
+    ) {
       void this.loadMore();
     }
   },
@@ -556,12 +639,18 @@ Page({
       this.setData({ [`mediaFailures.${id}`]: true });
       return;
     }
-    void cacheRemoteMedia(card.cover).then(path => {
-      this.setData({ [`resolvedCovers.${id}`]: path, [`mediaFailures.${id}`]: false }, () => this.syncActiveView());
-    }).catch(() => this.setData({ [`mediaFailures.${id}`]: true }));
+    void cacheRemoteMedia(card.cover)
+      .then(path => {
+        this.setData({ [`resolvedCovers.${id}`]: path, [`mediaFailures.${id}`]: false }, () =>
+          this.syncActiveView()
+        );
+      })
+      .catch(() => this.setData({ [`mediaFailures.${id}`]: true }));
   },
   retryImage(event: TapEvent) {
     const id = Number(event.currentTarget.dataset.id);
-    this.setData({ [`mediaFailures.${id}`]: false, [`resolvedCovers.${id}`]: '' }, () => this.syncActiveView());
+    this.setData({ [`mediaFailures.${id}`]: false, [`resolvedCovers.${id}`]: '' }, () =>
+      this.syncActiveView()
+    );
   }
 });
