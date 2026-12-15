@@ -5,11 +5,12 @@ import struct
 import time
 import uuid
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, current_app, g, request, send_file
+from flask import Blueprint, Response, current_app, g, request, send_file, stream_with_context
 from sqlalchemy import select
 from werkzeug.datastructures import FileStorage
 
@@ -22,6 +23,9 @@ IMAGE_LIMIT = 10 * 1024 * 1024
 VIDEO_LIMIT = 50 * 1024 * 1024
 COVER_LIMIT = 512 * 1024
 STAGE_TTL = 3600
+STREAM_READ_CHUNK = 64 * 1024
+VIDEO_OPEN_RANGE_WINDOW = 1024 * 1024
+RANGE_PATTERN = re.compile(r"^bytes=(\d*)-(\d*)$")
 KEY = re.compile(r"(?:u[0-9]{1,19}-)?[0-9a-f]{32}\.(?:png|jpg|mp4)")
 STAGED_KEY = re.compile(r"u([0-9]{1,19})-([0-9a-f]{32})\.(png|jpg|mp4)")
 TMP_KEY = re.compile(r"[0-9a-f]{32}\.part")
@@ -438,6 +442,85 @@ def serve_cover(work_id: int) -> Any:
     return response
 
 
+def _parse_byte_range(header: str, total: int, *, is_video: bool) -> tuple[int, int] | None:
+    """Parse a single RFC 9110 byte range header into an inclusive (start, end) tuple."""
+    if total <= 0:
+        return None
+    spec = header.strip()
+    match = RANGE_PATTERN.fullmatch(spec)
+    if match is None:
+        return None
+    raw_start, raw_end = match.group(1), match.group(2)
+    if not raw_start and not raw_end:
+        return None
+    if not raw_start:
+        suffix = int(raw_end)
+        if suffix <= 0:
+            return None
+        return max(total - suffix, 0), total - 1
+    start = int(raw_start)
+    if start >= total:
+        return None
+    if raw_end:
+        end = int(raw_end)
+        if end < start:
+            return None
+        return start, min(end, total - 1)
+    if is_video:
+        return start, min(start + VIDEO_OPEN_RANGE_WINDOW - 1, total - 1)
+    return start, total - 1
+
+
+def _iter_file_range(path: Path, start: int, length: int) -> Iterator[bytes]:
+    remaining = length
+    with path.open("rb") as handle:
+        handle.seek(start)
+        while remaining > 0:
+            chunk = handle.read(min(STREAM_READ_CHUNK, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+
+
+def stream_media_file(path: Path, mime: str) -> Response:
+    """Serve controlled media with chunked streaming and HTTP 206 Partial Content support."""
+    try:
+        total = path.stat().st_size
+    except OSError:
+        fail(1004)
+    is_head = request.method == "HEAD"
+    range_header = request.headers.get("Range")
+    if range_header:
+        parsed = _parse_byte_range(range_header, total, is_video=mime == "video/mp4")
+        if parsed is None:
+            unsatisfiable = Response(status=416)
+            unsatisfiable.headers["Content-Range"] = f"bytes */{total}"
+            unsatisfiable.headers["Accept-Ranges"] = "bytes"
+            unsatisfiable.headers["Cache-Control"] = "no-store"
+            unsatisfiable.headers["X-Content-Type-Options"] = "nosniff"
+            return unsatisfiable
+        start, end = parsed
+        length = end - start + 1
+        body: Any = b"" if is_head else stream_with_context(_iter_file_range(path, start, length))
+        response = Response(body, status=206, mimetype=mime, direct_passthrough=True)
+        response.headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+        response.headers["Content-Length"] = str(length)
+        response.headers["Accept-Ranges"] = "bytes"
+        response.headers["X-Stream-Mode"] = "chunked-206"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    body_full: Any = b"" if is_head else stream_with_context(_iter_file_range(path, 0, total))
+    response = Response(body_full, status=200, mimetype=mime, direct_passthrough=True)
+    response.headers["Content-Length"] = str(total)
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @bp.route("/media/<int:media_id>", methods=["GET", "HEAD"])
 def serve(media_id: int) -> Any:
     with transaction():
@@ -456,11 +539,5 @@ def serve(media_id: int) -> Any:
         path, mime = controlled_path(item.file_key), item.mime
         if not path.is_file():
             fail(1004)
-    # Connection released before streaming, including video Range responses.
-    try:
-        response = send_file(path, mimetype=mime, conditional=True, etag=False, max_age=0)
-    except OSError:
-        fail(1004)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
+    # Connection released before streaming, including chunked 206 video Range responses.
+    return stream_media_file(path, mime)

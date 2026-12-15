@@ -1,5 +1,6 @@
 import { api } from '../../core/api';
 import { auth } from '../../core/auth';
+import { fetchSocialSummary } from '../../core/intelligence';
 import { selectTab } from '../../core/leave';
 import { identityOutcome, identityView, shouldPromptLogin } from '../../core/identity';
 import { cacheRemoteMedia } from '../../core/media';
@@ -7,9 +8,9 @@ import { Pager } from '../../core/paging';
 import { myCard } from '../../core/presentation';
 import { goLogin } from '../../core/source';
 import { ApiError, errorMessage } from '../../core/transport';
-import { MyWorkCard, PageResult, TapEvent } from '../../core/types';
+import { MyWorkCard, PageResult, SocialSummary, TapEvent } from '../../core/types';
 Page({
-  data: { username: '', ready: false, checking: true, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '', loading: false, list: [] as ReturnType<typeof myCard<MyWorkCard>>[], groups: [] as { label: string; items: ReturnType<typeof myCard<MyWorkCard>>[] }[], error: '', actionError: '', done: false, total: 0, deleting: 0, mediaFailures: {} as Record<string, boolean>, resolvedCovers: {} as Record<number, string> },
+  data: { username: '', ready: false, checking: true, identity: 'checking', identityTitle: '正在确认登录状态…', identityError: '', loading: false, list: [] as ReturnType<typeof myCard<MyWorkCard>>[], groups: [] as { label: string; items: ReturnType<typeof myCard<MyWorkCard>>[] }[], error: '', actionError: '', done: false, total: 0, deleting: 0, mediaFailures: {} as Record<string, boolean>, resolvedCovers: {} as Record<number, string>, socialSummary: null as SocialSummary | null },
   pager: new Pager<MyWorkCard>(10), prompted: false, generation: 0,
   onShow() { selectTab(this, 'mine'); void (this.data.ready ? this.softRefresh() : this.refresh()); },
   onUnload() { this.generation++; this.pager.reset(); },
@@ -35,6 +36,7 @@ Page({
       const user = await auth.confirm(); if (generation !== this.generation) return;
       if (!user) { const view = identityOutcome(hadCredential); this.pager.reset(); this.sync(); this.setData({ ...view, checking: false, ready: false, username: '' }); return; }
       this.setData({ ...identityView('ready'), checking: false, username: user.username });
+      void this.loadSocial(generation);
       this.pager.resolve(ticket, await api<PageResult<MyWorkCard>>('/api/works/mine?page=1&page_size=10', { protected: true, source: { page: 'mine' } }));
     } catch (error) {
       if (generation !== this.generation) return;
@@ -56,7 +58,9 @@ Page({
         if (shouldPromptLogin(view.identity) && !this.prompted) { this.prompted = true; goLogin({ page: 'mine' }); }
         return;
       }
-      this.setData({ ...identityView('ready'), checking: false, username: user.username, ready: true }); await this.loadMore();
+      this.setData({ ...identityView('ready'), checking: false, username: user.username, ready: true });
+      void this.loadSocial(generation);
+      await this.loadMore();
     } catch (error) {
       if (generation !== this.generation) return;
       const view = identityOutcome(hadCredential, error);
@@ -88,6 +92,12 @@ Page({
       if (error instanceof ApiError && error.status === 409) await this.refresh();
     }
     finally { this.setData({ deleting: 0 }); }
+  },
+  async loadSocial(generation: number) {
+    try {
+      const summary = await fetchSocialSummary({ redirect: false, isCurrent: () => generation === this.generation });
+      if (generation === this.generation) this.setData({ socialSummary: summary });
+    } catch { /* non-blocking social stats */ }
   },
   login() { goLogin({ page: 'mine' }); },
   settings() { wx.navigateTo({ url: '/pages/settings/index' }); },

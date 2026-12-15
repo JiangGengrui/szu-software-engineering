@@ -1,5 +1,8 @@
 """Idempotent fictional data. Existing accounts, passwords and edited works are untouched."""
+import shutil
+import uuid
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import click
@@ -10,8 +13,11 @@ from sqlalchemy import select
 from . import intelligence
 from .auth import hash_password, validate_password
 from .common import BusinessError, fail, now, today, transaction
-from .models import Comment, Rating, User, Work, db
+from .media import controlled_path
+from .models import Comment, Media, Rating, User, UserFollow, Work, db
 from .work import replace_tags
+
+DEMO_ASSETS_DIR = Path(__file__).resolve().parent / "demo_assets"
 
 
 def init_demo() -> None:
@@ -64,11 +70,58 @@ def init_demo_command() -> None:
     click.echo("演示数据初始化完成；已有账号、密码和作品保持不变。")
 
 
+def _attach_demo_media(
+    work: Work,
+    asset_name: str,
+    kind: str,
+    cover_asset: str | None = None,
+) -> bool:
+    """Attach a bundled campus demo photo/video to a seeded work if it has no active media yet."""
+    existing_media = db.session.scalar(
+        select(Media.id).where(Media.work_id == work.id, Media.active.is_(True))
+    )
+    if existing_media is not None:
+        return False
+    source = DEMO_ASSETS_DIR / asset_name
+    if not source.is_file():
+        return False
+    ext = ".mp4" if kind == "video" else ".jpg"
+    mime = "video/mp4" if kind == "video" else "image/jpeg"
+    file_key = uuid.uuid4().hex + ext
+    dest = controlled_path(file_key)
+    shutil.copyfile(source, dest)
+    size_bytes = dest.stat().st_size
+    db.session.add(
+        Media(
+            work_id=work.id,
+            kind=kind,
+            file_key=file_key,
+            mime=mime,
+            size_bytes=size_bytes,
+            position=0,
+            active=True,
+            created_at=work.created_at,
+        )
+    )
+    if cover_asset and not work.cover_key:
+        cover_source = DEMO_ASSETS_DIR / cover_asset
+        if cover_source.is_file():
+            cover_key = uuid.uuid4().hex + ".jpg"
+            cover_dest = controlled_path(cover_key)
+            shutil.copyfile(cover_source, cover_dest)
+            work.cover_key = cover_key
+            work.cover_mime = "image/jpeg"
+            work.cover_size = cover_dest.stat().st_size
+    return True
+
+
 def init_intelligence_demo() -> dict[str, Any]:
-    """Idempotently seed rich campus works, interactions, and semantic tag clusters."""
+    """Idempotently seed rich campus works, media, follows, interactions, and semantic tag clusters."""
     init_demo()
     users_created = 0
     works_created = 0
+    media_attached = 0
+    follows_created = 0
     comments_created = 0
     ratings_created = 0
 
@@ -187,6 +240,60 @@ def init_intelligence_demo() -> dict[str, Any]:
             else:
                 works_by_key[seed_key] = existing
 
+        media_specs: dict[str, tuple[str, str, str | None]] = {
+            "demo-work-1": ("campus_sprint.jpg", "image", None),
+            "demo-work-2": ("campus_library.jpg", "image", None),
+            "demo-work-3": ("campus_club_fair.jpg", "image", None),
+            "demo-work-4": ("campus_rooftop_dusk.jpg", "image", None),
+            "intel-work-1": ("campus_sprint.jpg", "image", None),
+            "intel-work-2": ("campus_relay.jpg", "image", None),
+            "intel-work-3": ("campus_jog.jpg", "image", None),
+            "intel-work-4": ("campus_lake_sunset.jpg", "image", None),
+            "intel-work-5": ("campus_library.jpg", "image", None),
+            "intel-work-6": ("campus_club_fair.jpg", "image", None),
+            "intel-work-7": ("campus_run_video.mp4", "video", "campus_jog.jpg"),
+            "intel-work-8": ("campus_rooftop_dusk.jpg", "image", None),
+        }
+        for seed_key, (asset_name, kind, cover_asset) in media_specs.items():
+            target_work = works_by_key.get(seed_key) or db.session.scalar(
+                select(Work).where(Work.seed_key == seed_key)
+            )
+            if (
+                target_work is not None
+                and target_work.status == "visible"
+                and _attach_demo_media(target_work, asset_name, kind, cover_asset)
+            ):
+                media_attached += 1
+
+        follow_specs: tuple[tuple[str, str], ...] = (
+            ("student_d", "student_b"),
+            ("student_b", "student_d"),
+            ("student_d", "student_a"),
+            ("student_a", "student_d"),
+            ("student_d", "student_e"),
+            ("student_a", "student_b"),
+            ("student_b", "student_a"),
+            ("student_e", "student_b"),
+        )
+        for follower_name, followee_name in follow_specs:
+            follower = users_by_name[follower_name]
+            followee = users_by_name[followee_name]
+            exists_follow = db.session.scalar(
+                select(UserFollow.id).where(
+                    UserFollow.follower_id == follower.id,
+                    UserFollow.followee_id == followee.id,
+                )
+            )
+            if exists_follow is None:
+                db.session.add(
+                    UserFollow(
+                        follower_id=follower.id,
+                        followee_id=followee.id,
+                        created_at=base_now - timedelta(days=2),
+                    )
+                )
+                follows_created += 1
+
         comment_specs: tuple[tuple[str, str, str, int], ...] = (
             ("intel-work-1", "student_d", "百米冲刺太燃了，现场氛围拉满！", 4),
             ("intel-work-2", "student_e", "接力最后一棒逆转看得热血沸腾！", 3),
@@ -257,6 +364,8 @@ def init_intelligence_demo() -> dict[str, Any]:
     return {
         "users_created": users_created,
         "works_created": works_created,
+        "media_attached": media_attached,
+        "follows_created": follows_created,
         "comments_created": comments_created,
         "ratings_created": ratings_created,
         "tag_groups": len(agent_result["tag_groups"]),
@@ -274,7 +383,8 @@ def init_intelligence_demo_command() -> None:
         raise click.ClickException(error.message) from None
     click.echo(
         f"智能演示数据初始化完成：新增用户 {result['users_created']}、"
-        f"作品 {result['works_created']}、评论 {result['comments_created']}、"
+        f"作品 {result['works_created']}、配图/视频 {result['media_attached']}、"
+        f"关注关系 {result['follows_created']}、评论 {result['comments_created']}、"
         f"评分 {result['ratings_created']}；语义标签组 {result['tag_groups']} 个，"
         f"更新画像 {result['profiles_updated']} 份（引擎：{result['engine']}）。"
     )

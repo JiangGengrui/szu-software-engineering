@@ -1,15 +1,16 @@
 import { api, requireUser } from '../../core/api';
 import { auth } from '../../core/auth';
+import { fetchUserRelation, followUser, unfollowUser } from '../../core/intelligence';
 import { cacheRemoteMedia } from '../../core/media';
 import { Pager } from '../../core/paging';
 import { detailView, displayTime, ratingText, unavailableState } from '../../core/presentation';
 import { goLogin, workId } from '../../core/source';
 import { errorMessage, unavailableCode } from '../../core/transport';
-import { CommentPublic, InputEvent, PageResult, RatingStats, TapEvent, WorkDetail } from '../../core/types';
+import { CommentPublic, InputEvent, PageResult, RatingStats, TapEvent, UserRelation, WorkDetail } from '../../core/types';
 import { codePoints, trimText, validateComment, validateScore } from '../../core/validation';
 Page({
-  data: { work: null as WorkDetail | null, loading: true, error: '', unavailable: '', comments: [] as (CommentPublic & { time: string })[], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', comment: '', commentCount: 0, commentBusy: false, ratingText: '', myScore: null as number | null, score: 0, stars: [1, 2, 3, 4, 5], ratingBusy: false, ratingError: '', loggedIn: false, own: false, mediaError: '', videoHeight: 220 },
-  id: 0, generation: 0, ratingGeneration: 0, commentWriteGeneration: 0, ratingWriteGeneration: 0, scoreEdited: false, pager: new Pager<CommentPublic>(20),
+  data: { work: null as WorkDetail | null, loading: true, error: '', unavailable: '', comments: [] as (CommentPublic & { time: string })[], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', comment: '', commentCount: 0, commentBusy: false, ratingText: '', myScore: null as number | null, score: 0, stars: [1, 2, 3, 4, 5], ratingBusy: false, ratingError: '', loggedIn: false, own: false, mediaError: '', videoHeight: 220, relation: null as UserRelation | null, followBusy: false },
+  id: 0, generation: 0, ratingGeneration: 0, commentWriteGeneration: 0, ratingWriteGeneration: 0, followWriteGeneration: 0, scoreEdited: false, pager: new Pager<CommentPublic>(20),
   onLoad(options) { this.id = workId(options.id) || 0; },
   onShow() { void this.load(!!this.data.work); },
   onUnload() { this.invalidatePage(); },
@@ -20,7 +21,7 @@ Page({
   // Reads (onShow and explicit reload) never cancel in-flight writes. Only unmounting the page or
   // making the work unavailable ends them; otherwise finally releases busy on the write's own token.
   invalidateReads() { this.generation++; this.ratingGeneration++; this.pager.reset(); },
-  invalidatePage() { this.invalidateReads(); this.commentWriteGeneration++; this.ratingWriteGeneration++; },
+  invalidatePage() { this.invalidateReads(); this.commentWriteGeneration++; this.ratingWriteGeneration++; this.followWriteGeneration++; },
   isCurrentCommentWrite(generation: number) { return generation === this.commentWriteGeneration; },
   isCurrentRatingWrite(generation: number) { return generation === this.ratingWriteGeneration; },
   async load(quiet: boolean) {
@@ -33,7 +34,7 @@ Page({
       this.setData({ error: '', unavailable: '', commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', mediaError: '' });
     } else {
       this.scoreEdited = false;
-      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, mediaError: '', loggedIn: false, own: false });
+      this.setData({ work: null, loading: true, error: '', unavailable: '', comments: [], commentsLoading: false, commentsDone: false, commentsError: '', commentError: '', ratingError: '', ratingText: '', myScore: null, score: 0, mediaError: '', loggedIn: false, own: false, relation: null });
     }
     try {
       const work = await api<WorkDetail>(`/api/works/${this.id}`);
@@ -42,7 +43,9 @@ Page({
       void this.loadComments();
       const user = await auth.confirm();
       if (generation !== this.generation) return;
-      this.setData({ loggedIn: !!user, own: user?.id === work.user.id });
+      const own = user?.id === work.user.id;
+      this.setData({ loggedIn: !!user, own });
+      if (!own) void this.loadRelation(work.user.id, Boolean(user), generation);
       if (user) await this.loadRating(generation);
     } catch (error) {
       if (generation !== this.generation) return;
@@ -51,6 +54,39 @@ Page({
       else if (this.data.work) this.setData({ loggedIn: false, own: false, ratingError: '登录状态暂时无法确认，可继续浏览；互动前请重试登录' });
       else this.setData({ error: errorMessage(error) });
     } finally { if (generation === this.generation) this.setData({ loading: false }); wx.stopPullDownRefresh(); }
+  },
+  async loadRelation(targetUserId: number, authenticated: boolean, generation: number) {
+    try {
+      const relation = await fetchUserRelation(targetUserId, authenticated);
+      if (generation === this.generation) this.setData({ relation });
+    } catch { /* non-blocking social badge */ }
+  },
+  async toggleFollow() {
+    if (!this.data.work || this.data.own || this.data.followBusy) return;
+    const writeGeneration = ++this.followWriteGeneration;
+    const isCurrent = () => writeGeneration === this.followWriteGeneration;
+    const targetId = this.data.work.user.id;
+    this.setData({ followBusy: true });
+    try {
+      if (!await requireUser({ page: 'detail', id: this.id }, isCurrent)) return;
+      if (!isCurrent() || !this.data.work) return;
+      if (auth.user()?.id === targetId) { this.setData({ own: true, relation: null }); return; }
+      const wasFollowing = Boolean(this.data.relation?.following);
+      const next = wasFollowing
+        ? await unfollowUser(targetId, { source: { page: 'detail', id: this.id }, isCurrent })
+        : await followUser(targetId, { source: { page: 'detail', id: this.id }, isCurrent });
+      if (!isCurrent()) return;
+      this.setData({ relation: next, loggedIn: true });
+      wx.showToast({
+        title: next.is_friend ? '已互关成为好友' : next.following ? '已关注作者' : '已取消关注',
+        icon: 'none'
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      wx.showToast({ title: errorMessage(error), icon: 'none' });
+    } finally {
+      if (isCurrent()) this.setData({ followBusy: false });
+    }
   },
   isCurrentRating(generation: number, ratingGeneration: number) { return generation === this.generation && ratingGeneration === this.ratingGeneration; },
   async loadRating(generation: number) {

@@ -54,6 +54,16 @@
 .profile-refresh-btn{width:auto !important;margin:0 !important;min-height:56rpx;padding:8rpx 24rpx;font-size:22rpx;color:#8a5a2b;border-color:rgba(194,112,58,.55);background:rgba(194,112,58,.06);border-radius:28rpx;flex:none;white-space:nowrap}
 .profile-login-btn{width:auto !important;margin:0 !important;min-height:52rpx;padding:6rpx 12rpx;font-size:23rpx;flex:none;white-space:nowrap}
 
+.social-card{padding:20rpx 24rpx;border-left:6rpx solid #8a5a2b;background:#fffdf7}
+.social-head{align-items:center;gap:12rpx}
+.social-title-row{gap:12rpx;min-width:0;flex-wrap:wrap}
+.social-counts{font-size:22rpx;color:#6b6259;letter-spacing:.04em}
+.social-scopes{gap:12rpx;margin-top:14rpx}
+.social-scope{font-size:21rpx;padding:6rpx 18rpx;border-radius:24rpx;border:1rpx solid #e6d9bf;color:#6b6259;background:#fbf6e9}
+.social-scope.on{background:#8a5a2b;border-color:#8a5a2b;color:#fdf8ec}
+.social-peers{gap:8rpx;margin-top:12rpx;padding-top:12rpx;border-top:1rpx dashed #e6d9bf}
+.social-friend-chip{border-color:rgba(194,112,58,.55);color:#c2703a;background:rgba(194,112,58,.08)}
+
 .albums-panel{padding:24rpx}
 .albums-head{align-items:flex-start;margin-bottom:16rpx}
 .albums-title{margin-bottom:4rpx}

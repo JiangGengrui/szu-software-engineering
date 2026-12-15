@@ -7,7 +7,11 @@
 .info{padding:8rpx 4rpx 0}
 .info-head{align-items:flex-start;gap:16rpx}
 .work-title{font-size:42rpx;line-height:1.4;letter-spacing:.04em;word-break:break-all}
-.byline{margin-top:10rpx;font-size:23rpx;color:#6b6259;letter-spacing:.06em}
+.byline-row{margin-top:10rpx;align-items:center;gap:14rpx;flex-wrap:wrap}
+.byline{font-size:23rpx;color:#6b6259;letter-spacing:.06em}
+.follow-btn{width:auto !important;margin:0 !important;min-height:48rpx;height:48rpx;padding:0 20rpx;display:inline-flex;align-items:center;justify-content:center;border-radius:24rpx;font-size:21rpx;letter-spacing:.06em;border:1rpx solid rgba(194,112,58,.6);background:rgba(194,112,58,.08);color:#8a5a2b;flex:none;white-space:nowrap}
+.follow-btn.following{border-color:#d8c9ac;background:#fffdf7;color:#6b6259}
+.follow-btn.friend{border-color:#c2703a;background:#c2703a;color:#fdf8ec}
 .datestamp{flex:none;width:170rpx;border:1rpx solid rgba(194,112,58,.5);border-radius:3rpx;padding:10rpx 0;text-align:center;transform:rotate(2deg);background:rgba(194,112,58,.05)}
 .ds-label{display:block;font-size:18rpx;letter-spacing:.16em;color:#a97347}
 .ds-date{display:block;font-size:22rpx;color:#c2703a;margin-top:6rpx;letter-spacing:.02em}

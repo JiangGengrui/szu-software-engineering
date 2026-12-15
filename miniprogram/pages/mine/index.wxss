@@ -4,7 +4,7 @@
 .mine-sub{margin-top:10rpx;font-size:23rpx;color:#6b6259;letter-spacing:.04em;word-break:break-all}
 .mine-stats{margin-top:14rpx;font-size:22rpx;color:#8c8272;letter-spacing:.08em}
 .mine-stats .num{font-size:30rpx;color:#8a5a2b}
-.settings-link{font-size:23rpx;color:#8a5a2b;padding:8rpx 0}
+.settings-link{width:auto !important;margin:0 !important;flex:none;font-size:23rpx;color:#8a5a2b;padding:8rpx 0}
 .mine-page .panel{margin:20rpx 0}
 .mine-page .error-box{margin:20rpx 0}
 .month-row{display:flex;align-items:center;gap:14rpx;padding:26rpx 4rpx 14rpx}

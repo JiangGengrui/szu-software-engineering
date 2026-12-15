@@ -4,10 +4,12 @@ import {
   albumView,
   fetchIntelligenceFeed,
   fetchMemoryAlbums,
+  fetchSocialFeed,
   normalizeSearchQuery,
   recommendedCard,
   refreshProfile,
-  searchByNaturalLanguage
+  searchByNaturalLanguage,
+  socialCard
 } from '../../core/intelligence';
 import { selectTab } from '../../core/leave';
 import { cacheRemoteMedia } from '../../core/media';
@@ -20,6 +22,8 @@ import {
   InputEvent,
   PageResult,
   RecommendedWorkCard,
+  SocialSummary,
+  SocialWorkCard,
   Tag,
   TapEvent,
   UserProfileView,
@@ -51,8 +55,10 @@ Page({
     skeletons: [1, 2, 3],
     mediaFailures: {} as Record<string, boolean>,
     resolvedCovers: {} as Record<number, string>,
-    feedMode: 'latest' as 'latest' | 'recommended',
+    feedMode: 'latest' as 'latest' | 'recommended' | 'friends',
     feedAuthMode: 'guest' as 'personalized' | 'guest',
+    socialScope: 'all' as 'all' | 'friends',
+    socialSummary: null as SocialSummary | null,
     profile: null as UserProfileView | null,
     profileOpen: true,
     profileRefreshing: false,
@@ -75,6 +81,7 @@ Page({
   },
   pager: new Pager<WorkCard>(10),
   recommendedWorks: [] as RecommendedWorkCard[],
+  socialWorks: [] as SocialWorkCard[],
   searchWorks: [] as WorkCard[],
   feedSeq: 0,
   searchSeq: 0,
@@ -82,6 +89,7 @@ Page({
     selectTab(this, 'home');
     if (!this.data.searchActive) {
       if (this.data.feedMode === 'recommended') void this.loadRecommended();
+      else if (this.data.feedMode === 'friends') void this.loadFriends();
       else if (this.pager.list.length) void this.softRefresh();
       else this.refresh();
     }
@@ -100,6 +108,10 @@ Page({
     }
     if (this.data.feedMode === 'recommended') {
       void this.loadRecommended().finally(() => wx.stopPullDownRefresh());
+      return;
+    }
+    if (this.data.feedMode === 'friends') {
+      void this.loadFriends().finally(() => wx.stopPullDownRefresh());
       return;
     }
     if (this.pager.list.length) void this.softRefresh();
@@ -154,9 +166,25 @@ Page({
       done: true
     });
   },
+  syncFriends() {
+    if (this.data.searchActive || this.data.feedMode !== 'friends') return;
+    const resolved = this.data.resolvedCovers;
+    const list: HomeCard[] = this.socialWorks.map(work => {
+      const card = socialCard(work);
+      return resolved[work.id] ? { ...card, cover: resolved[work.id] } : card;
+    });
+    this.setData({
+      list,
+      current: Math.min(this.data.current, Math.max(list.length - 1, 0)),
+      total: list.length,
+      loading: false,
+      done: true
+    });
+  },
   syncActiveView() {
     if (this.data.searchActive) this.syncSearch();
     else if (this.data.feedMode === 'recommended') this.syncRecommended();
+    else if (this.data.feedMode === 'friends') this.syncFriends();
     else this.sync();
   },
   refresh() {
@@ -181,6 +209,7 @@ Page({
   retry() {
     if (this.data.searchActive) { void this.runAiSearch(); return; }
     if (this.data.feedMode === 'recommended') { void this.loadRecommended(); return; }
+    if (this.data.feedMode === 'friends') { void this.loadFriends(); return; }
     if (this.pager.list.length) void this.softRefresh();
     else this.refresh();
   },
@@ -210,7 +239,8 @@ Page({
     }
   },
   switchFeedMode(event: TapEvent) {
-    const mode = event.currentTarget.dataset.value === 'recommended' ? 'recommended' : 'latest';
+    const raw = event.currentTarget.dataset.value;
+    const mode = raw === 'recommended' ? 'recommended' : raw === 'friends' ? 'friends' : 'latest';
     if (mode === this.data.feedMode && !this.data.searchActive) return;
     this.searchSeq++;
     this.setData({
@@ -227,10 +257,52 @@ Page({
     });
     if (mode === 'recommended') {
       void this.loadRecommended();
+    } else if (mode === 'friends') {
+      void this.loadFriends();
     } else if (this.pager.list.length) {
       this.sync();
     } else {
       this.refresh();
+    }
+  },
+  switchSocialScope(event: TapEvent) {
+    const scope = event.currentTarget.dataset.value === 'friends' ? 'friends' : 'all';
+    if (scope === this.data.socialScope && !this.data.loading) return;
+    this.setData({ socialScope: scope });
+    if (this.data.feedMode === 'friends' && !this.data.searchActive) {
+      void this.loadFriends();
+    }
+  },
+  async loadFriends() {
+    const seq = ++this.feedSeq;
+    this.setData({ loading: true, error: '' });
+    try {
+      const user = await auth.confirm().catch(() => null);
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      this.setData({ username: user?.username || '' });
+      const result = await fetchSocialFeed(Boolean(user), this.data.socialScope);
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      this.socialWorks = result.list || [];
+      const resolved = this.data.resolvedCovers;
+      const list: HomeCard[] = this.socialWorks.map(work => {
+        const card = socialCard(work);
+        return resolved[work.id] ? { ...card, cover: resolved[work.id] } : card;
+      });
+      this.setData({
+        socialSummary: result.summary,
+        list,
+        total: result.total,
+        current: 0,
+        loading: false,
+        error: '',
+        done: true
+      });
+    } catch (error) {
+      if (seq !== this.feedSeq || this.data.feedMode !== 'friends' || this.data.searchActive) return;
+      if (error instanceof ApiError && error.status === 401) {
+        this.setData({ username: '', socialSummary: null });
+      }
+      this.setData({ loading: false, error: errorMessage(error) });
     }
   },
   async loadRecommended() {
@@ -385,6 +457,9 @@ Page({
     if (this.data.feedMode === 'recommended') {
       if (this.recommendedWorks.length) this.syncRecommended();
       else void this.loadRecommended();
+    } else if (this.data.feedMode === 'friends') {
+      if (this.socialWorks.length) this.syncFriends();
+      else void this.loadFriends();
     } else if (this.pager.list.length) {
       this.sync();
     } else {

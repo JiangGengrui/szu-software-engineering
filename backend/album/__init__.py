@@ -10,7 +10,17 @@ from flask import Flask, Response, g, request
 from sqlalchemy import event
 from werkzeug.exceptions import BadRequest, HTTPException, RequestEntityTooLarge
 
-from . import admin, admin_insights, ai_assistant, auth, intelligence, interaction, media, work
+from . import (
+    admin,
+    admin_insights,
+    ai_assistant,
+    auth,
+    intelligence,
+    interaction,
+    media,
+    social,
+    work,
+)
 from .common import WRITE_LOCK, BusinessError, error_json
 from .models import Base, db
 from .seed import init_demo_command, init_intelligence_demo_command
@@ -107,6 +117,7 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
         intelligence.bp,
         ai_assistant.bp,
         admin_insights.bp,
+        social.bp,
     ):
         app.register_blueprint(blueprint)
     app.cli.add_command(init_demo_command)

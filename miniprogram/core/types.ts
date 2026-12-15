@@ -29,3 +29,8 @@ export interface AiSearchParsed { date_from: string | null; date_to: string | nu
 export interface AiSearchResult { query: string; engine: 'llm' | 'fallback'; parsed: AiSearchParsed; list: WorkCard[]; total: number }
 export interface MemoryAlbum { slug: string; name: string; tags: string[]; work_count: number; date_range: string; rating_avg: number | null; cover_url: string | null; summary: string; works: WorkCard[] }
 export interface MemoryAlbumsResult { albums: MemoryAlbum[] }
+export interface UserRelation { target_user_id: number; target_username: string; following: boolean; followed_by: boolean; is_friend: boolean; relation_label: string; follower_count: number; following_count: number }
+export interface SocialPeer { id: number; username: string; is_friend: boolean; relation_label: string; work_count: number }
+export interface SocialSummary { user_id: number; username: string; following_count: number; follower_count: number; friend_count: number; friends: SocialPeer[]; following: SocialPeer[] }
+export interface SocialWorkCard extends WorkCard { author_relation: 'friend' | 'following'; relation_label: string }
+export interface SocialFeedResult { mode: 'following' | 'guest'; scope: 'all' | 'friends'; summary: SocialSummary | null; list: SocialWorkCard[]; total: number; page: number; page_size: number }

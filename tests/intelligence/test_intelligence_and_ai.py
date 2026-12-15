@@ -828,3 +828,137 @@ def test_init_intelligence_demo_cli_is_idempotent(app: Flask) -> None:
     assert counts_second["ratings"] == counts_first["ratings"]
     assert counts_second["tag_groups"] == counts_first["tag_groups"]
     assert counts_second["profiles"] == counts_first["profiles"]
+
+
+# --- 10. HTTP 206 Video Range Streaming & Demo Media Assets ------------------
+
+
+def test_video_range_206_streaming_and_demo_media(app: Flask, client: FlaskClient) -> None:
+    from album.models import Media
+
+    runner = app.test_cli_runner()
+    res = runner.invoke(args=["init-intelligence-demo"])
+    assert res.exit_code == 0, res.output
+
+    with app.app_context():
+        video = db.session.scalar(select(Media).where(Media.kind == "video", Media.active.is_(True)))
+        images_count = int(
+            db.session.scalar(select(func.count(Media.id)).where(Media.kind == "image", Media.active.is_(True))) or 0
+        )
+        assert video is not None
+        assert images_count >= 10
+        video_id = video.id
+        video_size = video.size_bytes
+        video_work = db.session.get(Work, video.work_id)
+        assert video_work is not None and video_work.cover_key is not None
+        video_work_id = video_work.id
+
+    # 1) 完整请求返回 200 并宣告 Accept-Ranges: bytes
+    full_resp = client.get(f"/media/{video_id}")
+    assert full_resp.status_code == 200
+    assert full_resp.headers.get("Accept-Ranges") == "bytes"
+    assert int(full_resp.headers["Content-Length"]) == video_size
+    full_bytes = full_resp.get_data()
+    assert len(full_bytes) == video_size
+
+    # 2) 分片 Range 请求返回 206 Partial Content 且字节与原文件严格一致
+    ranged = client.get(f"/media/{video_id}", headers={"Range": "bytes=0-1023"})
+    assert ranged.status_code == 206
+    assert ranged.headers.get("Accept-Ranges") == "bytes"
+    assert ranged.headers.get("Content-Range") == f"bytes 0-1023/{video_size}"
+    assert ranged.headers.get("X-Stream-Mode") == "chunked-206"
+    assert ranged.get_data() == full_bytes[:1024]
+
+    # 3) 中间区间与尾部分片（suffix range）及 HEAD 请求
+    mid = client.get(f"/media/{video_id}", headers={"Range": "bytes=1024-2047"})
+    assert mid.status_code == 206
+    assert mid.get_data() == full_bytes[1024:2048]
+
+    suffix = client.get(f"/media/{video_id}", headers={"Range": "bytes=-512"})
+    assert suffix.status_code == 206
+    assert suffix.get_data() == full_bytes[-512:]
+
+    head_resp = client.head(f"/media/{video_id}", headers={"Range": "bytes=0-1023"})
+    assert head_resp.status_code == 206
+    assert int(head_resp.headers["Content-Length"]) == 1024
+    assert head_resp.get_data() == b""
+
+    # 4) 越界 Range 返回 416 Range Not Satisfiable
+    invalid = client.get(f"/media/{video_id}", headers={"Range": f"bytes={video_size + 100}-"})
+    assert invalid.status_code == 416
+    assert invalid.headers.get("Content-Range") == f"bytes */{video_size}"
+
+    # 5) 视频封面可正常访问
+    cover_resp = client.get(f"/media/cover/{video_work_id}")
+    assert cover_resp.status_code == 200
+    assert cover_resp.mimetype == "image/jpeg"
+
+
+# --- 11. Lightweight Social Follow & Mutual Friends Flow ---------------------
+
+
+def test_social_follow_mutual_friends_and_feed(
+    client: FlaskClient,
+    make_user: Any,
+    make_work: Any,
+) -> None:
+    alice_id = make_user("social_alice")
+    bob_id = make_user("social_bob")
+    carol_id = make_user("social_carol")
+
+    alice_headers = login_user(client, "social_alice")
+    bob_headers = login_user(client, "social_bob")
+
+    bob_work_id = make_work(bob_id, "Bob操场记录", "操场奔跑", tags=["校园跑"])
+    carol_work_id = make_work(carol_id, "Carol晚霞", "湖畔晚霞", tags=["晚霞"])
+
+    # 1) 游客查看好友圈返回 guest 模式
+    guest_feed = client.get("/api/social/feed")
+    assert guest_feed.status_code == 200
+    assert guest_feed.get_json()["data"]["mode"] == "guest"
+
+    # 2) 不能关注自己
+    self_follow = client.post(f"/api/users/{alice_id}/follow", headers=alice_headers)
+    assert self_follow.status_code == 400
+    assert self_follow.get_json()["code"] == 1001
+
+    # 3) Alice 关注 Bob（单向关注）与 Carol
+    f1 = client.post(f"/api/users/{bob_id}/follow", headers=alice_headers)
+    assert f1.status_code == 200
+    d1 = f1.get_json()["data"]
+    assert d1["following"] is True
+    assert d1["is_friend"] is False
+    assert d1["relation_label"] == "已关注"
+
+    f2 = client.post(f"/api/users/{carol_id}/follow", headers=alice_headers)
+    assert f2.status_code == 200
+
+    # 4) Bob 回关 Alice -> 双方成为互关好友
+    f3 = client.post(f"/api/users/{alice_id}/follow", headers=bob_headers)
+    assert f3.status_code == 200
+    assert f3.get_json()["data"]["is_friend"] is True
+    assert f3.get_json()["data"]["relation_label"] == "互关好友"
+
+    # 5) 核查社交汇总与全部关注 / 仅互关好友 Feed
+    summary_resp = client.get("/api/social/summary", headers=alice_headers)
+    assert summary_resp.status_code == 200
+    summary = summary_resp.get_json()["data"]
+    assert summary["friend_count"] == 1
+    assert summary["following_count"] == 2
+    assert summary["follower_count"] == 1
+
+    all_feed = client.get("/api/social/feed?scope=all", headers=alice_headers).get_json()["data"]
+    by_id = {item["id"]: item for item in all_feed["list"]}
+    assert bob_work_id in by_id and by_id[bob_work_id]["author_relation"] == "friend"
+    assert carol_work_id in by_id and by_id[carol_work_id]["author_relation"] == "following"
+
+    friends_only = client.get("/api/social/feed?scope=friends", headers=alice_headers).get_json()["data"]
+    friend_work_ids = [item["id"] for item in friends_only["list"]]
+    assert bob_work_id in friend_work_ids
+    assert carol_work_id not in friend_work_ids
+
+    # 6) 取消关注后解除好友关系
+    unfollow = client.delete(f"/api/users/{bob_id}/follow", headers=alice_headers)
+    assert unfollow.status_code == 200
+    assert unfollow.get_json()["data"]["following"] is False
+    assert unfollow.get_json()["data"]["is_friend"] is False

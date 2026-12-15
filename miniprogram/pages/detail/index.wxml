@@ -13,7 +13,10 @@
       <view class="row between info-head">
         <view class="grow">
           <view wx:if="{{work.title}}" class="work-title serif">{{work.title}}</view>
-          <view class="byline">{{work.user.username}}</view>
+          <view class="row byline-row">
+            <text class="byline">{{work.user.username}}</text>
+            <button wx:if="{{!own}}" class="follow-btn {{relation && relation.is_friend ? 'friend' : relation && relation.following ? 'following' : ''}}" loading="{{followBusy}}" disabled="{{followBusy}}" bindtap="toggleFollow">{{relation && relation.is_friend ? '⇄ 互关好友' : relation && relation.following ? '✓ 已关注' : relation && relation.followed_by ? '+ 回关好友' : '+ 关注'}}</button>
+          </view>
         </view>
         <view class="datestamp"><text class="ds-label">活动日期</text><text class="ds-date serif">{{work.activity_date}}</text></view>
       </view>

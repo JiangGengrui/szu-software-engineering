@@ -7,7 +7,7 @@
       </view>
       <button wx:if="{{ready}}" class="link settings-link" bindtap="settings">账号设置</button>
     </view>
-    <view wx:if="{{ready}}" class="mine-stats">共 <text class="num serif">{{total}}</text> 份记录（含已移除）</view>
+    <view wx:if="{{ready}}" class="mine-stats">共 <text class="num serif">{{total}}</text> 份记录（含已移除）<block wx:if="{{socialSummary}}"> · 好友 <text class="num serif">{{socialSummary.friend_count}}</text> · 关注 <text class="num serif">{{socialSummary.following_count}}</text> · 粉丝 <text class="num serif">{{socialSummary.follower_count}}</text></block></view>
   </view>
   <view class="rule-thick"></view>
   <view class="rule-thin"></view>

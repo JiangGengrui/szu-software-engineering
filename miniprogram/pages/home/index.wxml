@@ -6,6 +6,7 @@
         <view class="wordmark serif">校园影集</view>
         <view wx:if="{{searchActive}}" class="masthead-sub">AI 搜图 · 找到 {{total}} 份相关记录</view>
         <view wx:elif="{{feedMode === 'recommended'}}" class="masthead-sub">{{feedAuthMode === 'personalized' ? '智能体个性推荐' : '校园精选推荐'}} · 共 {{total}} 份记录</view>
+        <view wx:elif="{{feedMode === 'friends'}}" class="masthead-sub">{{socialScope === 'friends' ? '互关好友动态' : '校园好友圈'}} · 共 {{total}} 份记录</view>
         <view wx:else class="masthead-sub">{{date ? date + ' · ' : ''}}共 {{total}} 份校园记录</view>
       </view>
       <button wx:if="{{!username}}" class="link masthead-login" bindtap="login">登录</button>
@@ -18,6 +19,7 @@
   <view class="pills">
     <view class="pill {{feedMode === 'latest' && !searchActive ? 'on' : ''}}" data-value="latest" bindtap="switchFeedMode">最新</view>
     <view class="pill caramel {{feedMode === 'recommended' && !searchActive ? 'on' : ''}}" data-value="recommended" bindtap="switchFeedMode">✦ 为你推荐</view>
+    <view class="pill {{feedMode === 'friends' && !searchActive ? 'on' : ''}}" data-value="friends" bindtap="switchFeedMode">好友圈</view>
     <view class="pill caramel {{showSearch || searchActive ? 'on' : ''}}" bindtap="toggleSearch">AI 搜图</view>
     <view class="pill {{showAlbums ? 'on' : ''}}" bindtap="toggleAlbums">回忆册</view>
     <picker mode="date" value="{{date}}" bindchange="chooseDate"><view class="pill {{date ? 'on' : ''}}">{{date || '全部日期'}}<text class="caret"/></view></picker>
@@ -125,6 +127,26 @@
     </view>
   </view>
 
+  <view wx:if="{{feedMode === 'friends' && !searchActive}}" class="panel social-card">
+    <view class="row between social-head">
+      <view class="row social-title-row grow">
+        <text class="stamp">⇄ 好友圈</text>
+        <text wx:if="{{socialSummary}}" class="social-counts">互关好友 {{socialSummary.friend_count}} · 关注 {{socialSummary.following_count}} · 粉丝 {{socialSummary.follower_count}}</text>
+        <text wx:else class="social-counts">关注同校创作者，互关即成为好友</text>
+      </view>
+      <button wx:if="{{!username}}" class="link profile-login-btn" bindtap="login">去登录</button>
+    </view>
+    <block wx:if="{{socialSummary}}">
+      <view class="row social-scopes">
+        <view class="social-scope {{socialScope === 'all' ? 'on' : ''}}" data-value="all" bindtap="switchSocialScope">全部关注</view>
+        <view class="social-scope {{socialScope === 'friends' ? 'on' : ''}}" data-value="friends" bindtap="switchSocialScope">仅互关好友</view>
+      </view>
+      <view wx:if="{{socialSummary.following.length}}" class="row wrap social-peers">
+        <text wx:for="{{socialSummary.following}}" wx:key="id" class="chip {{item.is_friend ? 'social-friend-chip' : ''}}">{{item.is_friend ? '⇄ ' : '✓ '}}{{item.username}} · {{item.work_count}}篇</text>
+      </view>
+    </block>
+  </view>
+
   <scroll-view wx:if="{{(date || selectedTags.length) && feedMode === 'latest' && !searchActive}}" scroll-x class="chips"><view class="row chips-row"><view wx:if="{{date}}" class="chip-button" bindtap="clearDate">{{date}} ×</view><view wx:for="{{selectedTags}}" wx:key="*this" class="chip-button" data-value="{{item}}" bindtap="removeTag">{{item}} ×</view><view class="chips-clear" bindtap="clearFilters">清空筛选</view></view></scroll-view>
 
   <view wx:if="{{showTags}}" class="panel tag-picker">
@@ -138,9 +160,10 @@
 
   <block wx:if="{{loading && !list.length}}"><view class="frame reel-skeleton"><view class="skeleton reel-shot"/><view class="skeleton skeleton-line"/><view class="skeleton skeleton-line skeleton-short"/></view></block>
   <view wx:elif="{{!list.length && !error}}" class="panel state">
-    <view class="state-title">{{searchActive ? '暂无匹配的校园记录' : feedMode === 'recommended' ? '暂时没有可推荐的作品' : date ? '该日期暂无作品' : selectedTags.length ? '暂无匹配作品' : '这本相册还没有照片'}}</view>
-    <text class="muted">{{searchActive ? '试试换个时间或活动关键词，或返回浏览全部校园记录' : feedMode === 'recommended' ? '多浏览、评分或发布作品后，智能体会为你发现更多同频记录' : date || selectedTags.length ? '试试清空筛选，看看其他校园记录' : '第一份校园记录，等你来发布'}}</text>
+    <view class="state-title">{{searchActive ? '暂无匹配的校园记录' : feedMode === 'friends' ? (username ? '暂时还没有好友动态' : '登录后开启校园好友圈') : feedMode === 'recommended' ? '暂时没有可推荐的作品' : date ? '该日期暂无作品' : selectedTags.length ? '暂无匹配作品' : '这本相册还没有照片'}}</view>
+    <text class="muted">{{searchActive ? '试试换个时间或活动关键词，或返回浏览全部校园记录' : feedMode === 'friends' ? (username ? '去作品详情页点一下「+ 关注」，互关即可成为好友并在此同步动态' : '登录后即可关注校园创作者，与同学互关成为好友') : feedMode === 'recommended' ? '多浏览、评分或发布作品后，智能体会为你发现更多同频记录' : date || selectedTags.length ? '试试清空筛选，看看其他校园记录' : '第一份校园记录，等你来发布'}}</text>
     <button wx:if="{{searchActive}}" bindtap="exitAiSearch">返回全部</button>
+    <button wx:elif="{{feedMode === 'friends' && !username}}" class="primary" bindtap="login">去登录</button>
     <button wx:elif="{{date || selectedTags.length}}" bindtap="clearFilters">清空筛选</button>
   </view>
 

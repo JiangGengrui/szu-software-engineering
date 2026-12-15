@@ -9,7 +9,11 @@ import {
   MemoryAlbum,
   MemoryAlbumsResult,
   RecommendedWorkCard,
-  UserProfileView
+  SocialFeedResult,
+  SocialSummary,
+  SocialWorkCard,
+  UserProfileView,
+  UserRelation
 } from './types';
 
 export interface CaptionPayload {
@@ -106,6 +110,74 @@ export async function searchByNaturalLanguage(query: string): Promise<AiSearchRe
 
 export function fetchMemoryAlbums(): Promise<MemoryAlbumsResult> {
   return api<MemoryAlbumsResult>('/api/ai/albums', { timeout: AI_REQUEST_TIMEOUT });
+}
+
+export function socialCard(work: SocialWorkCard) {
+  const base = publicCard(work);
+  const isFriend = work.author_relation === 'friend';
+  return {
+    ...base,
+    author_relation: work.author_relation,
+    relation_label: work.relation_label || (isFriend ? '互关好友' : '已关注'),
+    pushBadge: isFriend ? '⇄ 互关好友' : '✓ 已关注',
+    push_reason: isFriend ? '来自你的互关好友，第一时间同步 TA 的校园记录' : '来自你关注的校园创作者，互关即可成为好友'
+  };
+}
+
+export async function fetchSocialFeed(
+  authenticated: boolean,
+  scope: 'all' | 'friends' = 'all'
+): Promise<SocialFeedResult> {
+  const token = authenticated ? auth.token() : undefined;
+  try {
+    return await send<SocialFeedResult>(`/api/social/feed?scope=${scope}&page=1&page_size=20`, token ? { token } : {});
+  } catch (error) {
+    if (token && error instanceof ApiError && error.status === 401 && auth.ownsToken(token)) {
+      auth.clear();
+    }
+    throw error;
+  }
+}
+
+export function fetchSocialSummary(options: ProtectedCallOptions = {}): Promise<SocialSummary> {
+  return api<SocialSummary>('/api/social/summary', {
+    protected: true,
+    source: options.source,
+    redirect: options.redirect ?? false,
+    isCurrent: options.isCurrent
+  });
+}
+
+export async function fetchUserRelation(userId: number, authenticated: boolean): Promise<UserRelation> {
+  const token = authenticated ? auth.token() : undefined;
+  try {
+    return await send<UserRelation>(`/api/users/${userId}/relation`, token ? { token } : {});
+  } catch (error) {
+    if (token && error instanceof ApiError && error.status === 401 && auth.ownsToken(token)) {
+      auth.clear();
+    }
+    throw error;
+  }
+}
+
+export function followUser(userId: number, options: ProtectedCallOptions = {}): Promise<UserRelation> {
+  return api<UserRelation>(`/api/users/${userId}/follow`, {
+    method: 'POST',
+    protected: true,
+    source: options.source,
+    redirect: options.redirect ?? canRedirect(),
+    isCurrent: options.isCurrent
+  });
+}
+
+export function unfollowUser(userId: number, options: ProtectedCallOptions = {}): Promise<UserRelation> {
+  return api<UserRelation>(`/api/users/${userId}/follow`, {
+    method: 'DELETE',
+    protected: true,
+    source: options.source,
+    redirect: options.redirect ?? canRedirect(),
+    isCurrent: options.isCurrent
+  });
 }
 
 export function generateCaption(

@@ -15,7 +15,13 @@ const {
   searchByNaturalLanguage,
   generateCaption,
   fetchMemoryAlbums,
-  refreshProfile
+  refreshProfile,
+  socialCard,
+  fetchSocialFeed,
+  fetchSocialSummary,
+  fetchUserRelation,
+  followUser,
+  unfollowUser
 } = require('../miniprogram/core/intelligence.js');
 
 const AUTH_RECORD = {
@@ -326,6 +332,103 @@ test('fetchIntelligenceFeed 携带失效 Token 收到 401 时自动清理本地�
       });
       assert.equal(auth.user(), null);
       assert.equal(auth.token(), undefined);
+    }
+  );
+});
+
+test('socialCard 为互关好友与单向关注生成对应徽章文案', () => {
+  const friendCard = socialCard({
+    ...sampleWork({ id: 21 }),
+    author_relation: 'friend',
+    relation_label: '互关好友'
+  });
+  assert.equal(friendCard.pushBadge, '⇄ 互关好友');
+  assert.ok(friendCard.push_reason.includes('互关好友'));
+
+  const followingCard = socialCard({
+    ...sampleWork({ id: 22 }),
+    author_relation: 'following',
+    relation_label: '已关注'
+  });
+  assert.equal(followingCard.pushBadge, '✓ 已关注');
+});
+
+test('好友圈、关注、取消关注与社交统计接口正确传递认证头与方法', async () => {
+  await withMockWx(
+    req => {
+      if (req.url.includes('/api/social/feed')) {
+        return {
+          body: {
+            code: 0,
+            message: 'ok',
+            data: {
+              mode: req.header.Authorization ? 'following' : 'guest',
+              scope: req.url.includes('scope=friends') ? 'friends' : 'all',
+              summary: req.header.Authorization
+                ? { user_id: 7, username: 'student_ai', following_count: 2, follower_count: 1, friend_count: 1, friends: [], following: [] }
+                : null,
+              list: [],
+              total: 0,
+              page: 1,
+              page_size: 20
+            }
+          }
+        };
+      }
+      if (req.url.endsWith('/api/social/summary')) {
+        return {
+          body: {
+            code: 0,
+            message: 'ok',
+            data: { user_id: 7, username: 'student_ai', following_count: 2, follower_count: 1, friend_count: 1, friends: [], following: [] }
+          }
+        };
+      }
+      if (req.url.includes('/relation') || req.url.includes('/follow')) {
+        const following = req.method !== 'DELETE';
+        return {
+          body: {
+            code: 0,
+            message: 'ok',
+            data: {
+              target_user_id: 3,
+              target_username: 'student_b',
+              following,
+              followed_by: true,
+              is_friend: following,
+              relation_label: following ? '互关好友' : '回关成为好友',
+              follower_count: following ? 2 : 1,
+              following_count: 1
+            }
+          }
+        };
+      }
+      return { body: { code: 0, message: 'ok', data: {} } };
+    },
+    async ({ requests }) => {
+      const guestFeed = await fetchSocialFeed(false, 'all');
+      assert.equal(guestFeed.mode, 'guest');
+      assert.equal(requests[0].header.Authorization, undefined);
+
+      auth.accept(AUTH_RECORD);
+      const friendsFeed = await fetchSocialFeed(true, 'friends');
+      assert.equal(friendsFeed.mode, 'following');
+      assert.equal(friendsFeed.scope, 'friends');
+      assert.equal(requests[1].header.Authorization, 'Bearer mini-ai-token');
+
+      const rel = await fetchUserRelation(3, true);
+      assert.equal(rel.is_friend, true);
+
+      const followed = await followUser(3);
+      assert.equal(followed.following, true);
+      assert.equal(requests[3].method, 'POST');
+
+      const unfollowed = await unfollowUser(3);
+      assert.equal(unfollowed.following, false);
+      assert.equal(requests[4].method, 'DELETE');
+
+      const summary = await fetchSocialSummary();
+      assert.equal(summary.friend_count, 1);
     }
   );
 });
