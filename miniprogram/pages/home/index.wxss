@@ -6,7 +6,7 @@
 .masthead-row{margin-top:6rpx;align-items:flex-end}
 .wordmark{font-size:56rpx;letter-spacing:.14em;line-height:1.2}
 .masthead-sub{margin-top:10rpx;font-size:22rpx;color:#6b6259;letter-spacing:.1em}
-.masthead-login{font-size:24rpx;color:#8a5a2b;padding:8rpx 0}
+.masthead-login{width:auto !important;margin:0 !important;flex:none;font-size:24rpx;color:#8a5a2b;padding:8rpx 0}
 .user-name{max-width:220rpx;font-size:24rpx;color:#6b6259;word-break:break-all;text-align:right;padding-bottom:8rpx}
 .rule-thick{height:3rpx;background:#2b2622;opacity:.8;margin:16rpx 24rpx 0}
 .rule-thin{height:1rpx;background:#2b2622;opacity:.25;margin:3rpx 24rpx 0}
@@ -27,12 +27,12 @@
 .ai-search-panel{padding:22rpx;border-style:dashed;border-color:rgba(194,112,58,.55);background:#fffdf7}
 .ai-search-row{display:flex;align-items:center;gap:12rpx}
 .ai-search-input{min-height:76rpx;height:76rpx;padding:12rpx 18rpx;font-size:26rpx;background:#fffcf2;border:1rpx solid #d8c9ac;border-radius:6rpx}
-.ai-search-btn{min-height:76rpx;padding:0 28rpx;display:flex;align-items:center;justify-content:center;background:#c2703a;border-color:#c2703a;color:#fdf8ec;font-size:25rpx;border-radius:6rpx;flex:none}
+.ai-search-btn{width:auto !important;margin:0 !important;min-height:76rpx;padding:0 32rpx;display:flex;align-items:center;justify-content:center;background:#c2703a;border-color:#c2703a;color:#fdf8ec;font-size:25rpx;border-radius:6rpx;flex:none;white-space:nowrap}
 .ai-search-hints{display:flex;flex-wrap:wrap;gap:10rpx;margin-top:14rpx}
 .ai-hint-chip{font-size:21rpx;color:#8a5a2b;background:rgba(230,217,191,.42);border:1rpx dashed #d8c9ac;border-radius:24rpx;padding:6rpx 16rpx}
 .ai-parsed-strip{margin-top:16rpx;padding-top:14rpx;border-top:1rpx dashed #e6d9bf}
 .ai-parsed-head{align-items:center}
-.ai-exit-btn{min-height:44rpx;padding:4rpx 10rpx;font-size:23rpx}
+.ai-exit-btn{width:auto !important;margin:0 !important;min-height:44rpx;padding:4rpx 12rpx;font-size:23rpx;flex:none;white-space:nowrap}
 .ai-parsed-text{margin-top:10rpx;font-size:24rpx;color:#4b433a;line-height:1.55}
 .ai-parsed-tags{margin-top:10rpx;gap:8rpx}
 .ai-group-chip{border-color:rgba(194,112,58,.55);color:#c2703a;background:rgba(194,112,58,.08)}
@@ -51,15 +51,15 @@
 .profile-group-tags{font-size:22rpx;color:#6b6259;word-break:break-all}
 .profile-foot{margin-top:14rpx;padding-top:12rpx;border-top:1rpx dashed #e6d9bf;align-items:center}
 .profile-mode-note{font-size:22rpx}
-.profile-refresh-btn{min-height:56rpx;padding:8rpx 22rpx;font-size:22rpx;color:#8a5a2b;border-color:rgba(194,112,58,.55);background:rgba(194,112,58,.06);border-radius:28rpx}
-.profile-login-btn{min-height:52rpx;padding:6rpx 10rpx;font-size:23rpx}
+.profile-refresh-btn{width:auto !important;margin:0 !important;min-height:56rpx;padding:8rpx 24rpx;font-size:22rpx;color:#8a5a2b;border-color:rgba(194,112,58,.55);background:rgba(194,112,58,.06);border-radius:28rpx;flex:none;white-space:nowrap}
+.profile-login-btn{width:auto !important;margin:0 !important;min-height:52rpx;padding:6rpx 12rpx;font-size:23rpx;flex:none;white-space:nowrap}
 
 .albums-panel{padding:24rpx}
 .albums-head{align-items:flex-start;margin-bottom:16rpx}
 .albums-title{margin-bottom:4rpx}
 .albums-sub{font-size:22rpx}
 .albums-actions{gap:4rpx;flex:none}
-.albums-link{min-height:52rpx;padding:6rpx 12rpx;font-size:23rpx}
+.albums-link{width:auto !important;margin:0 !important;min-height:52rpx;padding:6rpx 14rpx;font-size:23rpx;flex:none;white-space:nowrap}
 .albums-list{display:flex;flex-direction:column;gap:20rpx}
 .album-card{background:#fbf6e9;border:1rpx solid #e6d9bf;border-radius:6rpx;padding:18rpx}
 .album-top{display:flex;gap:16rpx;align-items:flex-start}

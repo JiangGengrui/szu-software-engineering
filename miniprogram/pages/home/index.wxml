@@ -144,7 +144,7 @@
     <button wx:elif="{{date || selectedTags.length}}" bindtap="clearFilters">清空筛选</button>
   </view>
 
-  <block wx:elif="{{view === 'reel'}}">
+  <block wx:elif="{{list.length && view === 'reel'}}">
     <swiper class="reel" current="{{current}}" bindchange="swipe" duration="260">
       <swiper-item wx:for="{{list}}" wx:key="id">
         <view class="slide" data-id="{{item.id}}" bindtap="open">
@@ -152,7 +152,7 @@
             <view class="frame-shot">
               <image wx:if="{{item.cover && !mediaFailures[item.id]}}" class="frame-img" src="{{item.cover}}" mode="aspectFill" lazy-load data-id="{{item.id}}" binderror="imageError"/>
               <view wx:else class="cover-placeholder"><text>{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频作品' : '文字作品'}}</text><button wx:if="{{mediaFailures[item.id]}}" class="link" data-id="{{item.id}}" catchtap="retryImage">重试封面</button></view>
-              <view class="frame-badge">{{item.media_kind === 'video' ? '▷ 视频' : '相片'}}</view>
+              <view class="frame-badge">{{item.media_kind === 'video' ? '▷ 视频' : item.media_kind === 'image' ? '相片' : '文字'}}</view>
             </view>
             <view class="frame-cap">
               <view class="frame-title serif">{{item.label}}</view>
@@ -173,7 +173,7 @@
     </view>
   </block>
 
-  <block wx:else><view wx:for="{{list}}" wx:key="id" class="panel work-card"><view data-id="{{item.id}}" bindtap="open"><view class="cover"><image wx:if="{{item.cover && !mediaFailures[item.id]}}" src="{{item.cover}}" mode="aspectFill" lazy-load data-id="{{item.id}}" binderror="imageError"/><view wx:else class="cover-placeholder"><text>{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频作品' : '文字作品'}}</text><button wx:if="{{mediaFailures[item.id]}}" class="link" data-id="{{item.id}}" catchtap="retryImage">重试封面</button></view></view><view class="card-title"><text>{{item.label}}</text></view><view class="card-meta"><text>{{item.user.username}} · 活动日期 {{item.activity_date}}</text></view><view wx:if="{{item.push_reason}}" class="push-reason push-reason-card"><text class="push-badge">{{item.pushBadge || '✦ 推送理由'}}</text><text class="push-text">{{item.push_reason}}</text></view><view class="row between spaced"><text class="rating">{{item.ratingText}}</text><text class="muted">查看详情 ›</text></view></view></view></block>
+  <block wx:elif="{{list.length}}"><view wx:for="{{list}}" wx:key="id" class="panel work-card"><view data-id="{{item.id}}" bindtap="open"><view class="cover"><image wx:if="{{item.cover && !mediaFailures[item.id]}}" src="{{item.cover}}" mode="aspectFill" lazy-load data-id="{{item.id}}" binderror="imageError"/><view wx:else class="cover-placeholder"><text>{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频作品' : '文字作品'}}</text><button wx:if="{{mediaFailures[item.id]}}" class="link" data-id="{{item.id}}" catchtap="retryImage">重试封面</button></view></view><view class="card-title"><text>{{item.label}}</text></view><view class="card-meta"><text>{{item.user.username}} · 活动日期 {{item.activity_date}}</text></view><view wx:if="{{item.push_reason}}" class="push-reason push-reason-card"><text class="push-badge">{{item.pushBadge || '✦ 推送理由'}}</text><text class="push-text">{{item.push_reason}}</text></view><view class="row between spaced"><text class="rating">{{item.ratingText}}</text><text class="muted">查看详情 ›</text></view></view></view></block>
 
   <view wx:if="{{error}}" class="error-box"><text>{{error}}</text><button class="spaced" bindtap="retry">重试加载</button></view><view wx:elif="{{loading && list.length}}" class="footer">正在加载更多…</view><view wx:elif="{{done && list.length}}" class="footer">已显示全部 {{total}} 条作品</view>
 </view>

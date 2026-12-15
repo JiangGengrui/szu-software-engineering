@@ -27,6 +27,6 @@
 .ai-bar-copy{min-width:0}
 .ai-bar-title{font-size:26rpx;font-weight:600;color:#8a5a2b;letter-spacing:.06em}
 .ai-bar-hint{margin-top:4rpx;font-size:21rpx;color:#6b6259;line-height:1.5}
-.ai-bar-btn{min-height:68rpx;padding:12rpx 24rpx;background:#c2703a;border-color:#c2703a;color:#fdf8ec;border-radius:34rpx;font-size:23rpx;letter-spacing:.06em;flex:none}
+.ai-bar-btn{width:auto !important;margin:0 !important;min-height:68rpx;padding:12rpx 28rpx;background:#c2703a;border-color:#c2703a;color:#fdf8ec;border-radius:34rpx;font-size:23rpx;letter-spacing:.06em;flex:none;white-space:nowrap}
 .ai-bar-status{margin-top:12rpx;padding-top:10rpx;border-top:1rpx dashed rgba(194,112,58,.32);font-size:22rpx;color:#8a5a2b;letter-spacing:.04em}
 .ai-bar-error{margin-top:10rpx;font-size:23rpx}

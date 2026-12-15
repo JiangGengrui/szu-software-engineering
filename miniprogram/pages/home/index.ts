@@ -215,6 +215,7 @@ Page({
     this.searchSeq++;
     this.setData({
       feedMode: mode,
+      showSearch: false,
       searchActive: false,
       searchParsed: null,
       searchExpandedTags: [],
@@ -373,6 +374,7 @@ Page({
     this.searchSeq++;
     this.searchWorks = [];
     this.setData({
+      showSearch: false,
       searchActive: false,
       searchParsed: null,
       searchExpandedTags: [],
@@ -391,7 +393,11 @@ Page({
   },
   toggleAlbums() {
     const next = !this.data.showAlbums;
-    this.setData({ showAlbums: next, showTags: next ? false : this.data.showTags });
+    this.setData({
+      showAlbums: next,
+      showTags: next ? false : this.data.showTags,
+      showSearch: next ? false : this.data.showSearch
+    });
     if (next && !this.data.albums.length && !this.data.albumsLoading) {
       void this.loadAlbums();
     }
