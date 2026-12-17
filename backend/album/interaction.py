@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from .auth import require_user
 from .common import atomic, fail, fields, iso, json_fields, now, ok, paging, text
 from .models import Comment, Rating, User, db
+from .sensitive import ensure_clean_text
 from .work import average, get_work
 
 bp = Blueprint("interaction", __name__, url_prefix="/api/works")
@@ -47,6 +48,7 @@ def add_comment(work_id: int) -> Any:
     content = text(data["content"]).strip()
     if not 1 <= len(content) <= 500:
         fail(1001, "评论须为1—500字")
+    ensure_clean_text(content, "评论")
     comment = Comment(user_id=user.id, work_id=work_id, content=content, created_at=now())
     db.session.add(comment)
     db.session.flush()

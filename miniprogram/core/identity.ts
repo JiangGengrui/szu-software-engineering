@@ -21,8 +21,10 @@ export function identityView(identity: IdentityState, identityError = ''): Ident
 }
 
 export function identityOutcome(hadCredential: boolean, error?: unknown): IdentityView {
-  if (error === undefined || error === null) return identityView(hadCredential ? 'expired' : 'guest');
-  if (error instanceof ApiError && [401, 403].includes(error.status)) return identityView('expired', errorMessage(error));
+  if (error === undefined || error === null)
+    return identityView(hadCredential ? 'expired' : 'guest');
+  if (error instanceof ApiError && [401, 403].includes(error.status))
+    return identityView('expired', errorMessage(error));
   return identityView('network', `身份确认失败：${errorMessage(error)}`);
 }
 

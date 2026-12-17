@@ -24,6 +24,7 @@ from .common import (
 )
 from .media import StagedMedia, move_staged, stage_collection, staged_cover, staged_media
 from .models import Media, Rating, Tag, User, Work, WorkTag, db
+from .sensitive import ensure_clean_text
 
 bp = Blueprint("work", __name__, url_prefix="/api")
 
@@ -187,6 +188,8 @@ def save_work(user: User, work: Work | None = None) -> Work:
         fail(1001, "标题不能超过50字")
     if len(content) > 2000:
         fail(1012)
+    ensure_clean_text(title, "标题")
+    ensure_clean_text(content, "正文")
     date = activity_date(values["activity_date"], publishing=True) if "activity_date" in values else (work.activity_date if work else today())
     names: list[str] | None = None
     if "tags" in values:
