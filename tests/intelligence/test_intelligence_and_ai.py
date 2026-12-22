@@ -962,3 +962,32 @@ def test_social_follow_mutual_friends_and_feed(
     assert unfollow.status_code == 200
     assert unfollow.get_json()["data"]["following"] is False
     assert unfollow.get_json()["data"]["is_friend"] is False
+
+
+def test_admin_analytics_friend_card_shows_real_counts(
+    client: FlaskClient,
+    make_user: Any,
+    make_work: Any,
+) -> None:
+    """数据大屏“互关好友 / 关注关系”卡片应显示实际数字，而不是只剩单位。"""
+    make_user("admin", password="Admin1234", role="admin")
+    ids = {name: make_user(name) for name in ("card_alice", "card_bob", "card_carol")}
+    make_work(ids["card_alice"], "校园跑视频一", media_kind="video")
+    make_work(ids["card_bob"], "校园跑视频二", media_kind="video")
+
+    # alice 与 bob 互相关注，alice 单向关注 carol：1 对好友，3 次关注
+    for follower, followee in (
+        ("card_alice", "card_bob"),
+        ("card_bob", "card_alice"),
+        ("card_alice", "card_carol"),
+    ):
+        followed = client.post(f"/api/users/{ids[followee]}/follow", headers=login_user(client, follower))
+        assert followed.status_code == 200
+
+    login_admin(client)
+    html = client.get("/admin/analytics").get_data(as_text=True)
+    cards = re.findall(r'<article class="kpi-card[^"]*">(.*?)</article>', html, flags=re.DOTALL)
+    card = next(c for c in cards if "互关好友" in c)
+    shown = " ".join(re.sub(r"<[^>]+>", " ", card).split())
+
+    assert shown == "互关好友 / 关注关系 1 对 / 3 次 支持 HTTP 206 视频流 2 段"

@@ -55,6 +55,9 @@ def _normalize_stats(raw: dict[str, Any]) -> dict[str, Any]:
         "avg_rating": kpi_src.get("avg_rating"),
         "tag_count": int(kpi_src.get("tag_count", 0) or 0),
         "tag_group_count": int(kpi_src.get("tag_group_count", 0) or 0),
+        "total_follows": int(kpi_src.get("total_follows", 0) or 0),
+        "mutual_friend_pairs": int(kpi_src.get("mutual_friend_pairs", 0) or 0),
+        "video_stream_count": int(kpi_src.get("video_stream_count", 0) or 0),
     }
 
     daily_trend: list[dict[str, Any]] = []
