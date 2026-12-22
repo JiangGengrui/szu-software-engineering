@@ -1,5 +1,6 @@
 """Admin analytics dashboard, DFA sensitive-word console, and Agent intelligence views."""
 import json
+from datetime import datetime, timedelta
 from typing import Any
 
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
@@ -38,6 +39,13 @@ def _format_utc(value: Any) -> str:
     if not isinstance(value, str) or not value:
         return "—"
     return value.replace("T", " ").replace("Z", "")
+
+
+def _format_beijing(value: Any) -> str:
+    """接口时间是带 Z 的 UTC；页面上没有注明时区的时间一律换算成北京时间。"""
+    if not isinstance(value, str) or not value:
+        return "—"
+    return str(datetime.fromisoformat(value.removesuffix("Z")) + timedelta(hours=8))
 
 
 def _normalize_stats(raw: dict[str, Any]) -> dict[str, Any]:
@@ -124,7 +132,7 @@ def _normalize_stats(raw: dict[str, Any]) -> dict[str, Any]:
         weekly_summary = {
             "summary": str(raw_summary.get("summary") or ""),
             "engine": str(raw_summary.get("engine") or "fallback"),
-            "created_at": _format_utc(raw_summary.get("created_at")),
+            "created_at": _format_beijing(raw_summary.get("created_at")),
         }
 
     return {
@@ -345,7 +353,7 @@ def _normalize_overview(raw: dict[str, Any]) -> dict[str, Any]:
             "kind": str(raw_run.get("kind") or "pattern_and_tag_agent"),
             "engine": str(raw_run.get("engine") or "fallback"),
             "summary": str(raw_run.get("summary") or ""),
-            "created_at": _format_utc(raw_run.get("created_at")),
+            "created_at": _format_beijing(raw_run.get("created_at")),
             "trace": trace_steps,
         }
 

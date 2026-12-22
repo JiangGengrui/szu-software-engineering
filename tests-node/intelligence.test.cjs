@@ -4,8 +4,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 
 const { auth } = require('../miniprogram/core/auth.js');
+const { myCard } = require('../miniprogram/core/presentation.js');
 const { ApiError } = require('../miniprogram/core/transport.js');
 const {
   normalizeSearchQuery,
@@ -431,4 +434,49 @@ test('好友圈、关注、取消关注与社交统计接口正确传递认证�
       assert.equal(summary.friend_count, 1);
     }
   );
+});
+
+// --- “我的作品”封面格子 ----------------------------------------------------
+
+/** 按 wx:if / wx:elif / wx:else 求值，返回实际会显示的节点；只支持本页用到的语法。 */
+function renderWxml(source, scope) {
+  const evaluate = code => new Function(...Object.keys(scope), `return (${code});`)(...Object.values(scope));
+  const fill = value => value.replace(/\{\{([\s\S]*?)\}\}/g, (_, code) => String(evaluate(code) ?? ''));
+  const shown = [];
+  const open = [{ visible: true, matched: false }];
+  for (const [, closing, name, attrs, selfClosing, text] of source.matchAll(
+    /<(\/?)([\w-]+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g
+  )) {
+    const parent = open[open.length - 1];
+    if (text !== undefined) {
+      if (parent.visible) open.forEach(node => { if (node.shown) node.shown.text += fill(text).trim(); });
+    } else if (closing) {
+      open.pop();
+    } else {
+      const attr = key => (attrs.match(new RegExp(`\\s${key}="([^"]*)"`)) || [])[1];
+      const test = attr('wx:if') ?? attr('wx:elif');
+      const chained = /\swx:(elif|else)/.test(attrs);
+      const pass = (!chained || !parent.matched) && (test === undefined || Boolean(evaluate(test.slice(2, -2))));
+      parent.matched = chained ? parent.matched || pass : pass;
+      const node = { visible: parent.visible && pass, matched: false };
+      if (node.visible) shown.push((node.shown = { name, className: fill(attr('class') || ''), text: '' }));
+      if (!selfClosing) open.push(node);
+    }
+  }
+  return shown;
+}
+
+test('“我的作品”封面中央每次只显示一条提示，已移除印章不与其他文字重叠', () => {
+  const page = readFileSync(join(__dirname, '../miniprogram/pages/mine/index.wxml'), 'utf8');
+  const cover = page.slice(page.indexOf('<view class="tile-cover"'), page.indexOf('<view class="tile-title'));
+  const centred = (overrides, mediaFailures = {}) =>
+    renderWxml(cover, { item: myCard(sampleWork(overrides)), mediaFailures })
+      .filter(node => /cover-placeholder|tile-stamp/.test(node.className) && node.text)
+      .map(node => node.text);
+
+  assert.deepEqual(centred({ status: 'removed' }), ['已移除']);
+  assert.deepEqual(centred({ cover_url: null, media_kind: null }), ['文字作品']);
+  assert.deepEqual(centred({ cover_url: null, media_kind: 'video' }), ['▷ 视频']);
+  assert.deepEqual(centred({}, { 12: true }), ['封面加载失败']);
+  assert.deepEqual(centred({}), []);
 });

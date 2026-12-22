@@ -56,7 +56,7 @@
           <view class="tile-cover" data-id="{{item.id}}" bindtap="open">
             <image wx:if="{{item.status === 'visible' && item.cover && !mediaFailures[item.id]}}" class="tile-img" src="{{item.cover}}" mode="aspectFill" data-id="{{item.id}}" binderror="imageError"/>
             <view wx:else class="cover-placeholder {{item.status === 'removed' ? 'status-removed' : ''}}">
-              <text>{{item.status === 'removed' ? '媒体不可用' : mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频' : '文字作品'}}</text>
+              <text wx:if="{{item.status !== 'removed'}}">{{mediaFailures[item.id] ? '封面加载失败' : item.media_kind === 'video' ? '▷ 视频' : '文字作品'}}</text>
             </view>
             <view wx:if="{{item.status === 'visible' && item.media_kind === 'video'}}" class="tile-video-badge">▷ 视频</view>
             <view wx:if="{{item.status === 'removed'}}" class="tile-stamp">{{item.stateText}}</view>

@@ -627,3 +627,19 @@
 - 校验：`.venv/Scripts/python.exe -m ruff check backend tests`、`mypy backend` 通过；`pytest tests --cov=album --cov-branch` 465 项通过、覆盖率97%（含新增 79 项，121.62s）；`npm run lint`、`npm run typecheck`、`npm test` 通过（228 项，含新增 18 项）；`node scripts/check-traceability.mjs .` 退出0，结构通过（163/163 覆盖、113 执行、50 未验证），G5 仍未通过。
 - 边界：公开仓库的测试只覆盖账号与权限模块，不代表完整套件；`docs/auth-acceptance.md` 的 18 条真机路径仍未执行；ACCEPTANCE 计数与 E 记录未因本次合并变化，G5 仍未通过。
 - 记录人：CodeBuddy，根据用户 2026-12-10 选择方案 B 的裁决与本轮实际执行输出记录。
+
+## 2026-12-23 变更 047 — 修复双端五处显示问题并更新课程文档
+
+- 类型：显示缺陷修复与文档更新；接口契约、数据库结构和 SPEC 需求不变。
+- 原因：期末收尾复验时，在管理后台和小程序中发现五处显示问题。
+- 改动：
+  - `backend/album/admin_insights.py`、`static/admin_insights.css`：数据大屏第 6 张指标卡补上好友、关注、视频三个字段，指标区改为每行三张（BUG-01）。
+  - `backend/album/templates/base.html`、`static/favicon.png`：后台增加站点图标，不再请求不存在的 `/favicon.ico`（BUG-02）。
+  - `miniprogram/pages/mine/index.wxml`：已移除作品的封面只保留“已移除”印章，不再叠加另一条提示（BUG-03）。
+  - `backend/album/admin_insights.py`：智能体执行时间和周报生成时间由 UTC 换算为北京时间；列名已注明 UTC 的用户注册时间、词条添加时间不变（BUG-04）。
+  - `miniprogram/app.wxss`、`static/admin_insights.css`：可取消的标签小块文字垂直居中，“加入词库”按钮与输入框对齐（BUG-05）。
+  - `tests/intelligence`、`tests-node/intelligence.test.cjs`：为 BUG-01～04 各增加一项回归测试，修复前均失败；BUG-05 以修复前后的位置测量验证。
+  - `docs/`：按课程模板完成用户故事、产品功能设计、架构设计、白盒黑盒测试四份文档。
+- 校验：Ruff、mypy、tsc、ESLint 无错误；`pytest tests` 94 项、`npm test` 32 项通过；接口验收 107 条、微信开发者工具模拟器 27 个场景通过，控制台错误 0 条。
+- 边界：微信真机和 20 客户端并发没有执行。
+- 记录人：Claude，根据用户“切回 main 并提交，还有未完成的继续完成”的指令和实际执行输出记录。

@@ -151,12 +151,12 @@ PYTHONPATH=backend .venv/bin/python -m flask --app album:create_app run --host 1
 
 | 验证项 | 执行命令 | 实测结果 |
 | --- | --- | --- |
-| **Python 自动化测试（认证 + 智能/AI/DFA/后台/流式/社交）** | `.venv/bin/python -m pytest tests/auth tests/intelligence -v` | **91 passed, 0 failed**（`tests/auth` 79 项 + `tests/intelligence` 12 项全链路用例） |
+| **Python 自动化测试（认证 + 智能/AI/DFA/后台/流式/社交）** | `.venv/bin/python -m pytest tests/auth tests/intelligence -v` | **94 passed, 0 failed**（`tests/auth` 79 项 + `tests/intelligence` 15 项全链路用例） |
 | **Python 严格静态类型检查** | `.venv/bin/python -m mypy backend` | **0 issues**（16 个后端源码文件全部通过 `--disallow-untyped-defs`） |
 | **Python 代码规范检查** | `.venv/bin/python -m ruff check --ignore EXE002 backend tests/intelligence` | **All checks passed (0 errors)** |
 | **小程序 TypeScript 类型检查与编译** | `npm run typecheck && npm run build:mini` | **0 errors** |
 | **前端与后台静态脚本 ESLint** | `npm run lint` | **0 errors**（覆盖 `miniprogram`、`backend/album/static`、`tests-node`） |
-| **小程序核心逻辑 Node 单测** | `npm test` | **31 passed, 0 failed**（`auth.test.cjs` 18 项 + `intelligence.test.cjs` 13 项） |
+| **小程序核心逻辑 Node 单测** | `npm test` | **32 passed, 0 failed**（`auth.test.cjs` 18 项 + `intelligence.test.cjs` 14 项） |
 | **真实微信开发者工具模拟器 E2E 验收** | `miniprogram-automator` 连接微信开发者工具 + 实机截屏审图 | 19 项真机模拟器场景全部通过（首页实景相纸流、回忆册封面、AI 搜图、为你推荐与画像、好友圈与互关筛选、详情页实时取关/回关、视频播放与 `HTTP 206` 分片流、AI 看图配文、DFA 敏感词拦截、我的页社交统计），**0 Console 报错、0 异常** |
 | **真实 Flask + Headless Chrome 可视化与 CSP 验收** | 临时进程启动 `init-intelligence-demo` + Playwright Chromium 1440×900 实测 | `/admin/analytics` 4 张纯 SVG 图表渲染完整、实时 DFA 绕过检测命中 3 词并正确掩码；`/admin/intelligence` 语义标签组、模式挖掘关联规则、4 位用户画像与 4 步 Agent 轨迹完整呈现；**0 CSP 违规、0 页面报错、0 HTTP 报错、0 水平溢出** |
 | **真实在线大模型端到端冒烟（DeepSeek `deepseek-chat`）** | 临时进程环境变量注入（未落盘任何密钥）实测 4 条 LLM 链路 | `run_tag_semantic_agent`、`POST /api/ai/search`、`POST /api/ai/caption`（纯文本及暂存 PNG 视觉→纯文本自动降级）、`generate_weekly_summary` 全部返回 `engine == "llm"` 与高质量中文结果 |

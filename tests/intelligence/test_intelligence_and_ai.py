@@ -991,3 +991,39 @@ def test_admin_analytics_friend_card_shows_real_counts(
     shown = " ".join(re.sub(r"<[^>]+>", " ", card).split())
 
     assert shown == "互关好友 / 关注关系 1 对 / 3 次 支持 HTTP 206 视频流 2 段"
+
+
+def test_admin_pages_declare_a_site_icon_that_loads(client: FlaskClient, make_user: Any) -> None:
+    """后台每个页面都声明站点图标且能取到，浏览器不会再去请求不存在的 /favicon.ico。"""
+    make_user("admin", password="Admin1234", role="admin")
+
+    def icon_of(path: str) -> str:
+        found = re.search(r'<link rel="icon"[^>]*href="([^"]+)"', client.get(path).get_data(as_text=True))
+        assert found is not None, f"{path} 没有声明站点图标"
+        return found.group(1)
+
+    icons = {icon_of("/admin/login")}
+    login_admin(client)
+    icons |= {icon_of(f"/admin/{page}") for page in ("users", "works", "analytics", "intelligence", "no-such-page")}
+    assert len(icons) == 1
+
+    icon = client.get(icons.pop())
+    assert icon.status_code == 200
+    assert icon.mimetype == "image/png"
+    assert icon.get_data().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_admin_run_times_are_shown_in_beijing_time(client: FlaskClient, make_user: Any, clock: Clock) -> None:
+    """智能体执行时间与周报生成时间按北京时间显示，现场重新运行后不会看到 8 小时前的时间。"""
+    make_user("admin", password="Admin1234", role="admin")
+    clock.advance(9.5 * 3600)  # 2026-12-12 17:30 UTC，即北京时间 12 月 13 日 01:30
+    csrf = login_admin(client)
+    assert client.post("/admin/intelligence/run", data={"csrf_token": csrf}).status_code == 303
+    assert client.post("/admin/analytics/summary", data={"csrf_token": csrf}).status_code == 303
+
+    intelligence_html = client.get("/admin/intelligence").get_data(as_text=True)
+    analytics_html = client.get("/admin/analytics").get_data(as_text=True)
+
+    assert "最近执行：2026-12-13 01:30:00" in intelligence_html
+    assert re.search(r"Run #\d+ · 2026-12-13 01:30:00", intelligence_html)
+    assert "规则引擎生成 · 2026-12-13 01:30:00" in analytics_html

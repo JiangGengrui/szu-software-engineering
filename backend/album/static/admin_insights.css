@@ -440,6 +440,7 @@ code {
 }
 
 .sensitive-submit {
+  align-self: flex-end;
   padding-bottom: 2px;
 }
 

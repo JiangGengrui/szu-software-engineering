@@ -187,6 +187,8 @@ textarea {
   font-size: 23rpx;
 }
 .chip-button {
+  display: flex;
+  align-items: center;
   border-radius: 4rpx;
   border: 1rpx dashed #c9ba9e;
   background: rgba(230, 217, 191, 0.55);
